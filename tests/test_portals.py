@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models import Identity
 from app.providers.portals import (
+    PortalHit,
     parse_geizhals_product,
     parse_geizhals_search,
     parse_idealo_product,
@@ -61,6 +62,13 @@ def test_best_hit_and_helpers():
     assert hit is not None and "wh-1000xm5" in hit.url and score >= 0.6
     hit, _ = best_portal_hit(Identity(query="x", name="Völlig anderes Produkt Z9"), hits)
     assert hit is None
+    # Variante: die 2-TB-Platte mit mehr Händlern darf die 4-TB-Platte nicht verdrängen
+    hdd = [PortalHit(url="https://p.test/2", name="Seagate IronWolf NAS HDD 2TB, SATA 6Gb/s (ST2000VN003)",
+                     offer_count=80),
+           PortalHit(url="https://p.test/4", name="Seagate IronWolf NAS HDD +Rescue 4TB, SATA 6Gb/s (ST4000VN006)",
+                     offer_count=40)]
+    hit, _ = best_portal_hit(Identity(query="x", name="Seagate IronWolf NAS 4 TB CMR, Festplatte"), hdd)
+    assert hit is not None and hit.url.endswith("/4")
     assert is_accessory("Sony Tasche für WH-1000XM5", "kopfhörer")
     assert not is_accessory("Sony Tasche", "tasche")
     assert shop_key({"shop": "www.Elektro-Alpha.de"}) == shop_key({"shop": "Elektro Alpha"})

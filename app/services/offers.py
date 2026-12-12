@@ -11,7 +11,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 
-from ..matching import match_score
+from ..matching import match_score, relaxed_queries, search_text, specs_conflict
 from ..models import Identity, Product
 from ..providers.fetch import fetch_product
 from ..providers.portals import PORTALS, PortalHit, portal_domains, portal_product, portal_search
@@ -28,7 +28,7 @@ def build_queries(ident: Identity) -> list[str]:
     q: list[str] = []
     if ident.gtin:
         q.append(ident.gtin)
-    base = ident.best_query
+    base = search_text(ident.best_query)
     if base and base != ident.gtin:
         q.append(f"{base} kaufen")
         q.append(f"{base} preis")
@@ -74,11 +74,16 @@ def best_portal_hit(ident: Identity, hits: list[PortalHit]) -> tuple[PortalHit |
 
 async def _portal_stream(portal: str, ident: Identity, use_browser: bool) -> AsyncIterator[dict]:
     label = PORTALS[portal]["label"]
-    query = ident.gtin if (ident.gtin and not ident.name) else ident.best_query
+    query = ident.gtin if (ident.gtin and not ident.name) else search_text(ident.best_query)
     try:
         hits = await portal_search(portal, query, use_browser)
         if not hits and ident.gtin and query != ident.gtin:
             hits = await portal_search(portal, ident.gtin, use_browser)
+        # Portale verlangen alle Suchwörter: ohne Treffer allgemeine Wörter weglassen
+        for relaxed in ([] if hits or query == ident.gtin else relaxed_queries(query)):
+            hits = await portal_search(portal, relaxed, use_browser)
+            if hits:
+                break
     except Exception as exc:  # noqa: BLE001 – Portal ist optional
         log.info("%s-Suche fehlgeschlagen: %s", label, type(exc).__name__)
         yield {"type": "progress", "stage": "portal", "message": f"{label} nicht erreichbar"}
@@ -92,6 +97,10 @@ async def _portal_stream(portal: str, ident: Identity, use_browser: bool) -> Asy
     except Exception as exc:  # noqa: BLE001 – Portal ist optional
         log.info("%s-Produktseite fehlgeschlagen: %s", label, type(exc).__name__)
         yield {"type": "progress", "stage": "portal", "message": f"{label}: Produktseite nicht lesbar"}
+        return
+    if pp.name and specs_conflict(ident.best_query, pp.name):
+        # Suchtreffer passte, die Produktseite ist aber eine andere Variante (z. B. 2 TB statt 4 TB)
+        yield {"type": "progress", "stage": "portal", "message": f"{label}: kein passendes Produkt gefunden"}
         return
     # Identität mit Portaldaten anreichern (Name bei reiner EAN-Suche, Bild, MPN)
     changed = False

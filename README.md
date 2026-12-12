@@ -28,7 +28,7 @@ Ergebnisse erscheinen **live** (Streaming), sobald ein Shop geprüft ist.
 | Shops finden | eigene **SearXNG**-Meta-Suche | nein |
 | Komplette Händlerlisten | **Geizhals** und **idealo** (schema.org-Daten bzw. HTML-Liste der Produktseite) | nein |
 | JavaScript-Shops lesen | eigener **Headless-Browser** (Firecrawl `playwright-service`, nur bei Bedarf) | nein |
-| Gleiches Produkt erkennen | GTIN-Abgleich, Modellnummern, Token-Ähnlichkeit, Varianten-Check (z. B. 128 GB vs. 256 GB) | nein |
+| Gleiches Produkt erkennen | GTIN-Abgleich, Modellnummern, Token-Ähnlichkeit, Varianten-Check: Kapazität/Größe (4 TB ≠ 2 TB, 4000 GB = 4 TB), Produktlinie (Pro, Plus, EVO …), Modellnummer (iPhone 14 ≠ 15) | nein |
 | Alternativen finden | Kategorie aus Breadcrumbs/JSON-LD, Kategorie-Listen (ItemList) | nein |
 | Foto **ohne** Barcode/Text | optional **OpenRouter** (Vision-Modell) | nur dann, Opt-in |
 
