@@ -2,8 +2,9 @@
 <!--
   Unraid-Template für den PriceScout-Container (nur App).
   Empfohlen ist der komplette Stack über das Plugin "Docker Compose Manager"
-  mit docker-compose.yml (inkl. SearXNG + Firecrawl). Dieses Template eignet
-  sich, wenn SearXNG/Firecrawl bereits als eigene Container laufen.
+  mit docker-compose.yml (inkl. SearXNG + Browser-Dienst). Dieses Template eignet
+  sich, wenn SearXNG und der Browser-Dienst bereits als eigene Container laufen
+  (Browser-Dienst: Image ghcr.io/firecrawl/playwright-service, Port 3000).
   Repository unten auf das eigene GHCR-Image anpassen.
 -->
 <Container version="2">
@@ -11,8 +12,9 @@
   <Repository>ghcr.io/pyzyi/pricescout:latest</Repository>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
-  <Overview>Selbst gehostete Preis- und Alternativensuche. Link, Produktname, EAN oder Foto eingeben - PriceScout findet die günstigsten Shops oder Alternativen. Lokal mit SearXNG und Firecrawl, ohne KI-Pflicht.</Overview>
+  <Overview>Selbst gehostete Preis- und Alternativensuche. Link, Produktname, EAN oder Foto eingeben - PriceScout findet die günstigsten Shops oder Alternativen. Lokal mit SearXNG und Headless-Browser, ohne KI-Pflicht.</Overview>
   <Category>Tools: Productivity:</Category>
+  <Icon>https://raw.githubusercontent.com/Pyzyi/pricescout/main/app/static/icon-512.png</Icon>
   <WebUI>http://[IP]:[PORT:47821]/</WebUI>
   <ExtraParams>--read-only --tmpfs /tmp:size=64m --security-opt no-new-privileges:true</ExtraParams>
   <Config Name="WebUI Port" Target="47821" Default="47821" Mode="tcp" Type="Port" Display="always" Required="true">47821</Config>
@@ -20,7 +22,8 @@
   <Config Name="PUID" Target="PUID" Default="99" Type="Variable" Display="advanced" Required="true">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Type="Variable" Display="advanced" Required="true">100</Config>
   <Config Name="SearXNG URL" Target="SEARXNG_URL" Default="http://[IP]:8888" Type="Variable" Display="always" Required="true" Description="URL einer SearXNG-Instanz mit aktiviertem JSON-Format"></Config>
-  <Config Name="Firecrawl URL" Target="FIRECRAWL_URL" Default="off" Type="Variable" Display="always" Required="false" Description="z.B. http://[IP]:3002 oder 'off'">off</Config>
+  <Config Name="Browser-Dienst URL" Target="BROWSER_URL" Default="off" Type="Variable" Display="always" Required="false" Description="playwright-service für JavaScript-Shops, z.B. http://[IP]:3000 oder 'off'">off</Config>
+  <Config Name="Firecrawl URL" Target="FIRECRAWL_URL" Default="off" Type="Variable" Display="advanced" Required="false" Description="Optional: vollständiges Firecrawl, z.B. http://[IP]:3002 oder 'off'">off</Config>
   <Config Name="Passwort (optional)" Target="APP_PASSWORD" Default="" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Max. parallele Abrufe" Target="MAX_CONCURRENCY" Default="6" Type="Variable" Display="advanced" Required="false">6</Config>
 </Container>

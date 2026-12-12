@@ -59,7 +59,9 @@ vor der Übertragung gewarnt. Ohne Aktivierung findet **keine** Drittlandübermi
 - Zugriffsschutz: optional `APP_PASSWORD`; für Zugriff aus dem Internet Reverse-Proxy mit TLS empfohlen.
 - Container-Härtung: Non-Root, Read-only-Dateisystem, `no-new-privileges`, minimale Capabilities.
 - Schutz vor SSRF/Missbrauch, Rate-Limit, Upload-Limits.
-- Logs enthalten keine Suchbegriffe und keine personenbezogenen Daten; Log-Rotation (5 MB × 2).
+- Logs von PriceScout enthalten keine Suchbegriffe und keine personenbezogenen Daten; Log-Rotation (5 MB × 2).
+  Der Browser-Dienst protokolliert die von ihm abgerufenen Shop-URLs (ohne Nutzerbezug); sein Log
+  ist deshalb auf 1 MB begrenzt und wird überschrieben.
 
 ## 7. Checkliste für Betreiber
 

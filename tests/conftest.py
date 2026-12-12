@@ -22,3 +22,10 @@ def _open_db():
     db.open()
     yield
     db.close()
+
+
+@pytest.fixture(autouse=True)
+def _db_available():
+    """API-Tests schließen die Datenbank beim Beenden der App (Lifespan) – bei Bedarf neu öffnen."""
+    if db._conn is None:
+        db.open()

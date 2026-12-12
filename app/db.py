@@ -42,13 +42,15 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "llm_enabled": False,
     "openrouter_model": "google/gemini-2.5-flash-lite",
     "max_results": None,          # None -> ENV-Standard
-    "use_firecrawl": True,
+    "use_browser": True,
     "exclude_domains": "",
     "portal_geizhals": True,      # Preisportale direkt auswerten
     "portal_idealo": True,
 }
 
 SECRET_KEYS = {"openrouter_api_key"}
+# Umbenannte Einstellungen: alte Werte bestehender Installationen weiter übernehmen
+LEGACY_KEYS = {"use_firecrawl": "use_browser"}
 
 
 class Database:
@@ -104,13 +106,21 @@ class Database:
     # --------------------------------------------------------------- settings
     def get_settings_sync(self) -> dict[str, Any]:
         out = dict(DEFAULT_SETTINGS)
+        stored: dict[str, Any] = {}
+        legacy: dict[str, Any] = {}
         for key, value in self._exec("SELECT key, value FROM settings"):
             if key in SECRET_KEYS:
                 continue
             try:
-                out[key] = orjson.loads(value)
+                parsed = orjson.loads(value)
             except orjson.JSONDecodeError:
-                pass
+                continue
+            if key in LEGACY_KEYS:
+                legacy[LEGACY_KEYS[key]] = parsed
+            else:
+                stored[key] = parsed
+        out.update(legacy)
+        out.update(stored)   # neue Schlüssel haben Vorrang vor umbenannten
         out["openrouter_api_key_set"] = bool(self.get_secret_sync("openrouter_api_key"))
         return out
 

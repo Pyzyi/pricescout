@@ -1,6 +1,8 @@
 # ===========================================================================
 #  PriceScout für ZimaOS / CasaOS
 #
+#  App + SearXNG + Browser-Dienst, ca. 500-700 MB RAM.
+#
 #  Das Image wird per GitHub Actions automatisch gebaut (amd64 + arm64).
 #  1. ZimaOS -> App Store -> "+" -> "Benutzerdefinierte App installieren"
 #     -> "Importieren" -> diese Datei einfügen -> Installieren.
@@ -15,6 +17,7 @@ x-casaos:
   developer: PriceScout
   category: Utilities
   port_map: "47821"
+  icon: https://raw.githubusercontent.com/Pyzyi/pricescout/main/app/static/icon-512.png
   scheme: http
   index: /
   title:
@@ -24,31 +27,14 @@ x-casaos:
     en_us: Self-hosted price comparison & alternatives finder
     de_de: Selbst gehosteter Preisvergleich & Alternativensuche
   description:
-    en_us: Enter a link, product name, EAN or photo. PriceScout finds the cheapest and most expensive shops or suggests alternatives - fully local with Firecrawl and SearXNG, no AI required.
-    de_de: Link, Produktname, EAN oder Foto eingeben. PriceScout findet die günstigsten und teuersten Shops oder schlägt Alternativen vor - komplett lokal mit Firecrawl und SearXNG, ohne KI-Pflicht.
+    en_us: Enter a link, product name, EAN or photo. PriceScout finds the cheapest and most expensive shops or suggests alternatives - fully local with SearXNG and a headless browser, no AI required.
+    de_de: Link, Produktname, EAN oder Foto eingeben. PriceScout findet die günstigsten und teuersten Shops oder schlägt Alternativen vor - komplett lokal mit SearXNG und Headless-Browser, ohne KI-Pflicht.
 
 x-logging: &logging
   driver: json-file
   options:
     max-size: "5m"
     max-file: "2"
-
-x-firecrawl-env: &firecrawl-env
-  REDIS_URL: redis://firecrawl-redis:6379
-  REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
-  PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
-  POSTGRES_USER: postgres
-  POSTGRES_PASSWORD: postgres
-  POSTGRES_DB: postgres
-  POSTGRES_HOST: firecrawl-postgres
-  POSTGRES_PORT: 5432
-  USE_DB_AUTHENTICATION: "false"
-  NUM_WORKERS_PER_QUEUE: 4
-  CRAWL_CONCURRENT_REQUESTS: 6
-  MAX_CONCURRENT_JOBS: 6
-  BROWSER_POOL_SIZE: 3
-  SEARXNG_ENDPOINT: http://searxng:8080
-  LOGGING_LEVEL: warn
 
 services:
   # ------------------------------------------------------------- PriceScout
@@ -65,9 +51,9 @@ services:
       PORT: 47821            # muss zur rechten Zahl unter "ports" passen
       PUID: 1000
       PGID: 1000
-      FIRECRAWL_URL: http://firecrawl-api:3002
+      BROWSER_URL: http://browser:3000
+      FIRECRAWL_URL: "off"
       SEARXNG_URL: http://searxng:8080
-      SEARCH_PROVIDER: searxng
       SEARCH_LANGUAGE: de
       SEARCH_COUNTRY: de
       DEFAULT_CURRENCY: EUR
@@ -114,95 +100,41 @@ services:
       SEARXNG_BASE_URL: http://searxng:8080/
     volumes:
       - /DATA/AppData/pricescout/searxng:/etc/searxng
-    mem_limit: 512m
+    mem_limit: 384m
     networks: [backend]
     logging: *logging
 
-  # -------------------------------------------------------- Firecrawl (lokal)
-  firecrawl-api:
-    image: ghcr.io/firecrawl/firecrawl:latest
-    container_name: pricescout-firecrawl
-    restart: unless-stopped
-    command: node dist/src/harness.js --start-docker
-    environment:
-      <<: *firecrawl-env
-      HOST: "0.0.0.0"
-      PORT: 3002
-      WORKER_PORT: 3005
-      NUQ_RABBITMQ_URL: amqp://firecrawl-rabbitmq:5672
-      ENV: local
-    depends_on:
-      firecrawl-redis:
-        condition: service_started
-      firecrawl-playwright:
-        condition: service_started
-      firecrawl-rabbitmq:
-        condition: service_healthy
-      firecrawl-postgres:
-        condition: service_healthy
-    ulimits:
-      nofile: { soft: 65535, hard: 65535 }
-    mem_limit: 3g
-    networks: [backend]
-    logging: *logging
-
-  firecrawl-playwright:
+  # ------------------------------------------- Browser-Dienst (JavaScript-Shops)
+  browser:
     image: ghcr.io/firecrawl/playwright-service:latest
-    container_name: pricescout-playwright
+    pull_policy: always
+    container_name: pricescout-browser
     restart: unless-stopped
+    # Startet den Dienst direkt statt über "pnpm start" (= derselbe Befehl): ein Node-Prozess
+    # (~50 MB) weniger. Sollte ein künftiges Image anders aufgebaut sein, die Zeile entfernen.
+    command: ["node", "dist/api.js"]
     environment:
       PORT: 3000
-      BLOCK_MEDIA: "true"
-      MAX_CONCURRENT_PAGES: 6
+      BLOCK_MEDIA: "true"              # keine Bilder/Videos/Schriften laden
+      MAX_CONCURRENT_PAGES: 3
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
     tmpfs:
       - /tmp/.cache:noexec,nosuid,size=512m
-    mem_limit: 2g
+    mem_limit: 1g
     networks: [backend]
-    logging: *logging
-
-  firecrawl-redis:
-    image: docker.io/library/redis:7-alpine
-    container_name: pricescout-redis
-    restart: unless-stopped
-    command: redis-server --save "" --appendonly no --maxmemory 256mb --maxmemory-policy noeviction
-    mem_limit: 300m
-    networks: [backend]
-    logging: *logging
-
-  firecrawl-rabbitmq:
-    image: docker.io/library/rabbitmq:3-alpine
-    container_name: pricescout-rabbitmq
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 15s
-    mem_limit: 400m
-    networks: [backend]
-    logging: *logging
-
-  firecrawl-postgres:
-    image: ghcr.io/firecrawl/nuq-postgres:latest
-    container_name: pricescout-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 10s
-    mem_limit: 512m
-    networks: [backend]
-    logging: *logging
+    logging:
+      driver: json-file
+      options:                         # protokolliert abgerufene Shop-URLs -> kurz halten
+        max-size: "1m"
+        max-file: "1"
 
 networks:
   frontend:

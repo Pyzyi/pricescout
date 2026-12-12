@@ -25,15 +25,17 @@ Ergebnisse erscheinen **live** (Streaming), sobald ein Shop geprüft ist.
 |---|---|---|
 | Produkt aus Link erkennen | schema.org **JSON-LD**, Microdata, OpenGraph, Heuristik | nein |
 | Produkt aus Foto erkennen | **Barcode-Scan** (EAN/UPC via zxing-cpp), **OCR** (Tesseract) | nein |
-| Shops finden | eigene **SearXNG**-Meta-Suche (oder Firecrawl `/search`) | nein |
+| Shops finden | eigene **SearXNG**-Meta-Suche | nein |
 | Komplette Händlerlisten | **Geizhals** und **idealo** (schema.org-Daten bzw. HTML-Liste der Produktseite) | nein |
-| JavaScript-Shops lesen | eigene **Firecrawl**-Instanz (Headless-Browser) | nein |
+| JavaScript-Shops lesen | eigener **Headless-Browser** (Firecrawl `playwright-service`, nur bei Bedarf) | nein |
 | Gleiches Produkt erkennen | GTIN-Abgleich, Modellnummern, Token-Ähnlichkeit, Varianten-Check (z. B. 128 GB vs. 256 GB) | nein |
 | Alternativen finden | Kategorie aus Breadcrumbs/JSON-LD, Kategorie-Listen (ItemList) | nein |
 | Foto **ohne** Barcode/Text | optional **OpenRouter** (Vision-Modell) | nur dann, Opt-in |
 
-Firecrawl wird ausschließlich über die KI-freien Endpunkte (`/scrape` mit `rawHtml`, `/search`)
-genutzt. Für die Firecrawl-Instanz wird **kein** LLM-Schlüssel benötigt.
+Der Browser-Dienst ist der Rendering-Baustein aus dem Firecrawl-Projekt als einzelner Container
+(Chromium, eigener SSRF-Schutz). Optional lässt sich auch ein vollständiges Firecrawl anbinden;
+genutzt werden nur dessen KI-freie Endpunkte (`/scrape` mit `rawHtml`, `/search`).
+In keinem Fall wird ein LLM-Schlüssel benötigt.
 
 ### Preisportale Geizhals & idealo
 
@@ -59,8 +61,8 @@ wenn du den KI-Fallback ausdrücklich aktivierst.
 ```bash
 git clone https://github.com/Pyzyi/pricescout.git && cd pricescout
 cp .env.example .env            # optional anpassen
-docker compose up -d            # kompletter Stack inkl. Firecrawl
-# oder sparsam ohne Firecrawl:
+docker compose up -d            # Standard: App + SearXNG + Browser-Dienst
+# oder ganz sparsam ohne Browser-Dienst:
 docker compose -f docker-compose.lite.yml up -d
 ```
 
@@ -68,8 +70,15 @@ Danach im Browser `http://<server-ip>:47821` öffnen.
 
 | Variante | Container | RAM (ca.) | Wann? |
 |---|---|---|---|
-| `docker-compose.yml` | App, SearXNG, Firecrawl (+ Playwright, Redis, RabbitMQ, Postgres) | 2–4 GB | NAS/Server mit ≥ 8 GB RAM, beste Abdeckung auch bei JS-Shops |
-| `docker-compose.lite.yml` | App, SearXNG | 150–300 MB | Raspberry Pi, kleine NAS |
+| `docker-compose.yml` | App, SearXNG, Browser-Dienst | 500–700 MB | **Standard** – volle Abdeckung inkl. JavaScript-Shops |
+| `docker-compose.lite.yml` | App, SearXNG | 200–250 MB | Raspberry Pi, kleine NAS; reine JS-Shops liefern ggf. keinen Preis |
+| `docker-compose.firecrawl.yml` | App, SearXNG, vollständiges Firecrawl (API, Worker, Playwright, Redis, RabbitMQ, Postgres) | 1,3–3 GB | nur wenn Firecrawl ausdrücklich gewünscht ist |
+
+Standard- und Firecrawl-Variante liefern dieselbe Ergebnisqualität: Beide rendern Seiten mit
+demselben Headless-Chromium, die Auswertung übernimmt in beiden Fällen PriceScout selbst.
+Die RAM-Angaben sind typische Werte im Leerlauf; beim gleichzeitigen Rendern mehrerer Seiten
+steigt der Bedarf des Browsers vorübergehend (Obergrenze: `BROWSER_MEM`, Standard 1 GB).
+Der Browser-Dienst wird nur genutzt, wenn der schnelle Direktabruf eines Shops nicht reicht.
 
 Beim ersten Start legt PriceScout automatisch eine passende SearXNG-Konfiguration
 (mit zufälligem Secret und aktiviertem JSON-Format) in `APPDATA/searxng/` an.
@@ -79,7 +88,8 @@ Beim ersten Start legt PriceScout automatisch eine passende SearXNG-Konfiguratio
 ZimaOS kann Compose-Dateien importieren, aber keine Images bauen. Das fertige Multi-Arch-Image
 (amd64 + arm64) wird per GitHub Actions nach `ghcr.io/pyzyi/pricescout:latest` veröffentlicht.
 
-1. Inhalt von [`deploy/zimaos/docker-compose.yml`](deploy/zimaos/docker-compose.yml) kopieren – **nicht** die
+1. Inhalt von [`deploy/zimaos/docker-compose.yml`](deploy/zimaos/docker-compose.yml) kopieren
+   (Variante mit vollständigem Firecrawl: `deploy/zimaos/docker-compose.firecrawl.yml`) – **nicht** die
    `docker-compose.yml` im Hauptverzeichnis: Deren `${VARIABLE:-Standard}`-Platzhalter versteht der ZimaOS-Import nicht.
 2. ZimaOS → **App Store** → **＋** → **Benutzerdefinierte App installieren** → **Importieren**
    → Inhalt einfügen → **Installieren**.
@@ -90,6 +100,17 @@ Daten liegen unter `/DATA/AppData/pricescout`.
 (`pull_policy: always`). Läuft trotzdem eine alte Version, in ZimaOS bei der App *Aktualisieren*
 wählen oder die App entfernen und die Datei erneut importieren – die Daten unter
 `/DATA/AppData/pricescout` bleiben erhalten.
+
+**Umstieg von der früheren Firecrawl-Version (spart mindestens ca. 0,7 GB RAM):** App in ZimaOS entfernen
+(die Daten unter `/DATA/AppData/pricescout` bleiben erhalten) und die neue
+`deploy/zimaos/docker-compose.yml` importieren. Nur die Datei zu ersetzen reicht nicht, weil
+Docker Compose nicht mehr benötigte Container (`pricescout-firecrawl`, `-redis`, `-rabbitmq`,
+`-postgres`, `-playwright`) sonst weiterlaufen lässt. Alternativ per SSH:
+`docker rm -f pricescout-firecrawl pricescout-redis pricescout-rabbitmq pricescout-postgres pricescout-playwright`.
+
+**Umstieg mit Docker Compose (Unraid, Synology, Portainer, Kommandozeile):** nach dem Aktualisieren
+`docker compose up -d --remove-orphans` ausführen, damit die alten Firecrawl-Container entfernt werden.
+Wer weiterhin das vollständige Firecrawl nutzen möchte: `docker compose -f docker-compose.firecrawl.yml up -d`.
 
 **Weboberfläche nicht erreichbar?** Im Log von `pricescout` muss
 `Uvicorn running on http://0.0.0.0:47821` stehen. Steht dort ein anderer Port, passen
@@ -102,7 +123,8 @@ wählen oder die App entfernen und die Datei erneut importieren – die Daten un
   `APPDATA=/mnt/user/appdata/pricescout`, `PUID=99`, `PGID=100`,
   `PRICESCOUT_IMAGE=ghcr.io/pyzyi/pricescout:latest`.
 - **Nur die App:** Template [`deploy/unraid/pricescout.xml`](deploy/unraid/pricescout.xml) nach
-  `/boot/config/plugins/dockerMan/templates-user/` kopieren (setzt eine vorhandene SearXNG-Instanz voraus).
+  `/boot/config/plugins/dockerMan/templates-user/` kopieren (setzt eine vorhandene SearXNG-Instanz voraus;
+  für JavaScript-Shops zusätzlich `ghcr.io/firecrawl/playwright-service` und `BROWSER_URL`).
 
 ### Synology, TrueNAS, Portainer, Proxmox-LXC
 
@@ -121,15 +143,18 @@ Alle Optionen sind in [`.env.example`](.env.example) dokumentiert. Die wichtigst
 | `APPDATA` | `./data` | Datenverzeichnis |
 | `PUID` / `PGID` | `1000` | Dateibesitzer (Unraid: `99`/`100`) |
 | `APP_PASSWORD` | leer | Optionaler Passwortschutz (HTTP Basic) |
-| `SEARCH_PROVIDER` | `searxng` | `searxng` (schnell) oder `firecrawl` |
 | `MAX_CONCURRENCY` | `6` | parallele Abrufe |
 | `MAX_RESULTS` | `12` | geprüfte Shops pro Suche |
 | `CACHE_TTL_SECONDS` | `21600` | Cache-Dauer für Shopseiten |
 | `WITH_OCR` | `true` | Tesseract ins Image bauen |
-| `FIRECRAWL_URL` | intern | `off` deaktiviert Firecrawl |
+| `BROWSER_URL` | `http://browser:3000` | Browser-Dienst für JavaScript-Shops; `off` deaktiviert ihn (Container dann besser ganz weglassen: `docker-compose.lite.yml`) |
+| `BROWSER_TIMEOUT` | `25` | max. Sekunden pro gerenderter Seite |
+| `BROWSER_PAGES` | `3` | gleichzeitig gerenderte Seiten (mehr = schneller, aber mehr RAM) |
+| `FIRECRAWL_URL` | `off` | optional vollständiges Firecrawl (nur `docker-compose.firecrawl.yml`) |
+| `SEARCH_PROVIDER` | `searxng` | `firecrawl` nutzt Firecrawl `/search` (nur mit Firecrawl-Variante) |
 
 In der **Weboberfläche → Einstellungen** lassen sich außerdem Shop-Ausschlüsse, Verlauf,
-Firecrawl-Nutzung und der optionale OpenRouter-Key verwalten.
+Browser-Dienst, Preisportale und der optionale OpenRouter-Key verwalten.
 
 > **Hinweis zum Netzwerk:** PriceScout ist für den Betrieb im Heimnetz gedacht. Für den Zugriff
 > von außen bitte einen Reverse-Proxy mit HTTPS (z. B. Nginx Proxy Manager, Traefik, Caddy)
@@ -139,15 +164,18 @@ Firecrawl-Nutzung und der optionale OpenRouter-Key verwalten.
 
 ## Performance
 
-- **Smart Fetch:** Erst schneller Direktabruf (~0,3 s), Firecrawl/Headless-Browser nur bei
+- **Smart Fetch:** Erst schneller Direktabruf (~0,3 s), Headless-Browser nur bei
   JavaScript-Shops, Bot-Schutz oder fehlendem Preis.
+- **Wenig RAM:** Die App selbst braucht ca. 80–100 MB. Der größte Posten ist Chromium (ca. 300 MB);
+  statt des vollständigen Firecrawl-Stacks (Postgres, RabbitMQ, Redis, mehrere Worker) läuft
+  standardmäßig nur dessen Browser-Baustein – mindestens ca. 0,7 GB weniger bei gleicher Ergebnisqualität.
 - **Parallel & Streaming:** Shops werden parallel geprüft (begrenzt über `MAX_CONCURRENCY`),
   Ergebnisse erscheinen sofort.
 - **Cache:** SQLite (WAL) für Suchergebnisse und Shopseiten; wiederholte Suchen in Millisekunden.
 - **Schlanker Stack:** FastAPI + uvloop + httptools, HTTP/2-Connection-Pool, `selectolax`
   (Lexbor, C-Parser), `orjson`; Frontend ohne Framework (~16 KB HTML/CSS/JS gzip,
   Schriften 140 KB, langfristig gecacht).
-- **Circuit Breaker:** Ist Firecrawl nicht erreichbar, wird es 60 s übersprungen, statt jede
+- **Circuit Breaker:** Ist der Browser-Dienst nicht erreichbar, wird er 60 s übersprungen, statt jede
   Anfrage auszubremsen.
 
 ---
@@ -164,7 +192,7 @@ Firecrawl-Nutzung und der optionale OpenRouter-Key verwalten.
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest -q && ruff check app tests
-DATA_DIR=./data FIRECRAWL_URL=off SEARXNG_URL=http://localhost:8888 uvicorn app.main:app --reload
+DATA_DIR=./data BROWSER_URL=off SEARXNG_URL=http://localhost:8888 uvicorn app.main:app --reload
 ```
 
 ## Lizenz

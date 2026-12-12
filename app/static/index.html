@@ -10,6 +10,8 @@
   <meta name="robots" content="noindex, nofollow">
   <title>PriceScout – Preise &amp; Alternativen finden</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
   <script type="module" src="/app.js"></script>
@@ -33,7 +35,7 @@
         <a href="/datenschutz.html">Datenschutz</a>
       </nav>
       <div class="status mono" id="status" aria-live="polite">
-        <span class="dot" data-svc="firecrawl" title="Firecrawl"></span><span class="lbl">Firecrawl</span>
+        <span class="dot" data-svc="browser" title="Browser-Dienst für JavaScript-Shops"></span><span class="lbl">Browser</span>
         <span class="dot" data-svc="searxng" title="SearXNG"></span><span class="lbl">SearXNG</span>
       </div>
     </div>
@@ -137,7 +139,7 @@
         <div class="feature card">
           <span class="num mono">03</span>
           <h3>Privat by Design</h3>
-          <p>Eigene Suchmaschine (SearXNG), eigener Crawler (Firecrawl). Keine Cookies, kein Tracking.</p>
+          <p>Eigene Suchmaschine (SearXNG), eigener Headless-Browser (Firecrawl Playwright). Keine Cookies, kein Tracking.</p>
         </div>
       </section>
     </section>
@@ -163,8 +165,8 @@
             <input type="number" name="max_results" min="3" max="40">
             <small>Mehr = vollständiger, aber langsamer.</small>
           </label>
-          <label class="switch"><input type="checkbox" name="use_firecrawl"><span class="track"></span>
-            Firecrawl für JavaScript-Shops nutzen</label>
+          <label class="switch"><input type="checkbox" name="use_browser"><span class="track"></span>
+            Browser-Dienst für JavaScript-Shops nutzen</label>
           <label class="switch"><input type="checkbox" name="portal_geizhals"><span class="track"></span>
             Geizhals auswerten (komplette Händlerliste)</label>
           <label class="switch"><input type="checkbox" name="portal_idealo"><span class="track"></span>
@@ -248,11 +250,7 @@
   </template>
 
   <svg class="sprite" aria-hidden="true">
-    <symbol id="icon-logo" viewBox="0 0 32 32">
-      <rect x="1" y="1" width="30" height="30" rx="8" fill="#ff5f1f"/>
-      <circle cx="14" cy="14" r="6.5" fill="none" stroke="#0a0a0a" stroke-width="3"/>
-      <path d="M19 19l6 6" stroke="#0a0a0a" stroke-width="3.2" stroke-linecap="round"/>
-    </symbol>
+    <symbol id="icon-logo" viewBox="0 0 512 512"><defs><linearGradient id="lg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a4c"/><stop offset="1" stop-color="#ff4a0f"/></linearGradient><radialGradient id="lg-shine" cx="0.25" cy="0.12" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></radialGradient><clipPath id="lg-lens"><circle cx="222" cy="222" r="104"/></clipPath></defs><rect x="16" y="16" width="480" height="480" rx="112" fill="url(#lg-bg)"/><rect x="16" y="16" width="480" height="480" rx="112" fill="url(#lg-shine)"/><rect x="17.5" y="17.5" width="477" height="477" rx="110.5" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3"/><circle cx="222" cy="222" r="104" fill="#0b0b0b" fill-opacity=".9"/><g clip-path="url(#lg-lens)"><rect x="160" y="178" width="30" height="96" rx="6" fill="#ff7a42" fill-opacity=".55"/><rect x="207" y="204" width="30" height="70" rx="6" fill="#ff7a42" fill-opacity=".75"/><rect x="254" y="236" width="30" height="38" rx="6" fill="#ff5f1f"/><path d="M160 160 L284 214" stroke="#ffffff" stroke-opacity=".9" stroke-width="10" stroke-linecap="round"/><path d="M266 194 L288 216 L258 224" fill="none" stroke="#ffffff" stroke-opacity=".9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g><circle cx="222" cy="222" r="104" fill="none" stroke="#0b0b0b" stroke-width="30"/><path d="M302 302 L392 392" stroke="#0b0b0b" stroke-width="44" stroke-linecap="round"/></symbol>
     <symbol id="icon-tag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></symbol>
     <symbol id="icon-shuffle" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
     <symbol id="icon-camera" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>

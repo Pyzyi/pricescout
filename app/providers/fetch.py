@@ -2,7 +2,7 @@
 
 1. Cache (SQLite)
 2. Direkter Abruf (schnell, ~0,3 s) – reicht für die meisten Shops mit JSON-LD
-3. Firecrawl (Headless-Browser) – für JS-Shops, Bot-Schutz oder fehlende Preise
+3. Browser-Dienst (Headless-Chromium, optional Firecrawl) – für JS-Shops, Bot-Schutz oder fehlende Preise
 """
 from __future__ import annotations
 
@@ -19,9 +19,10 @@ from ..config import settings
 from ..db import db
 from ..extract.product import extract_product
 from ..models import Product
-from ..security import UnsafeURLError, assert_public_url
-from .firecrawl import FirecrawlError, firecrawl
+from ..security import assert_public_url
+from .errors import RenderError
 from .http import get_public_client
+from .render import render, renderer_available
 
 log = logging.getLogger("pricescout.fetch")
 
@@ -124,16 +125,6 @@ async def safe_get_bytes(url: str, max_bytes: int, type_prefix: str = "image/",
         await r.aclose()
 
 
-async def _firecrawl_scrape(url: str) -> tuple[str, str]:
-    html, final = await firecrawl.scrape(url)
-    # Firecrawl folgt Weiterleitungen selbst – Ergebnisse von internen Zielen verwerfen.
-    try:
-        final = await assert_public_url(final or url)
-    except UnsafeURLError as exc:
-        raise FirecrawlError(str(exc)) from exc
-    return html, final
-
-
 async def parse_product(html: str, url: str) -> Product:
     """Extraktion im Thread-Pool: große Seiten blockieren so nicht den Event-Loop."""
     return await asyncio.to_thread(extract_product, html, url, settings.currency)
@@ -146,8 +137,8 @@ def _looks_blocked(html: str) -> bool:
     return any(m in head for m in BLOCK_MARKERS)
 
 
-async def fetch_html(url: str, use_firecrawl: bool = True, require=None) -> tuple[str, str]:
-    """Holt rohes HTML: erst direkt, bei Sperre/fehlendem Inhalt über Firecrawl.
+async def fetch_html(url: str, use_browser: bool = True, require=None) -> tuple[str, str]:
+    """Holt rohes HTML: erst direkt, bei Sperre/fehlendem Inhalt über den Browser-Dienst.
     `require(html) -> bool` prüft, ob die erwarteten Inhalte enthalten sind."""
     url = await assert_public_url(url)
     errors: list[str] = []
@@ -162,26 +153,26 @@ async def fetch_html(url: str, use_firecrawl: bool = True, require=None) -> tupl
         errors.append("direkt: Inhalt blockiert oder unvollständig")
     except FetchError as exc:
         errors.append(f"direkt: {exc}")
-    if use_firecrawl and firecrawl.available:
+    if use_browser and renderer_available():
         try:
-            html, final = await _firecrawl_scrape(url)
+            html, final = await render(url)
             if ok(html):
                 return html, final
-            errors.append("firecrawl: Inhalt blockiert oder unvollständig")
-        except FirecrawlError as exc:
-            errors.append(f"firecrawl: {exc}")
+            errors.append("browser: Inhalt blockiert oder unvollständig")
+        except RenderError as exc:
+            errors.append(str(exc))   # enthält bereits den Namen des Backends
     raise FetchError("; ".join(errors))
 
 
-async def fetch_product(url: str, use_firecrawl: bool = True) -> Product:
+async def fetch_product(url: str, use_browser: bool = True) -> Product:
     """Liefert ein extrahiertes Produkt für eine URL (mit Cache).
 
     Wird eine URL (oder eine ihrer Weiterleitungen) als intern abgelehnt, wird sie
-    bewusst *nicht* an Firecrawl weitergereicht.
+    bewusst *nicht* an den Browser-Dienst weitergereicht.
     """
     url = await assert_public_url(url)
-    fc_ok = use_firecrawl and firecrawl.available
-    key = db.cache_key("product", url, "fc" if fc_ok else "direct")
+    render_ok = use_browser and renderer_available()
+    key = db.cache_key("product", url, "render" if render_ok else "direct")
     cached = await db.cache_get(key)
     if cached:
         return Product(**cached)
@@ -195,14 +186,14 @@ async def fetch_product(url: str, use_firecrawl: bool = True) -> Product:
     except FetchError as exc:
         errors.append(f"direkt: {exc}")
 
-    if fc_ok and (product is None or product.price is None):
+    if render_ok and (product is None or product.price is None):
         try:
-            html, final = await _firecrawl_scrape(url)
-            fc_product = await parse_product(html, final)
-            if product is None or fc_product.price is not None:
-                product = fc_product
-        except FirecrawlError as exc:
-            errors.append(f"firecrawl: {exc}")
+            html, final = await render(url)
+            rendered = await parse_product(html, final)
+            if product is None or rendered.price is not None:
+                product = rendered
+        except RenderError as exc:
+            errors.append(str(exc))
 
     if product is None:
         raise FetchError("; ".join(errors) or "Seite konnte nicht geladen werden")

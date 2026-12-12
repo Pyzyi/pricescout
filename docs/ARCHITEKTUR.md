@@ -7,10 +7,9 @@ flowchart LR
     A -- "JSON-Suche" --> S[SearXNG]
     S --> E[(Suchmaschinen)]
     A -- "Direktabruf (schnell)" --> W[(Shops)]
-    A -- "/v2/scrape rawHtml<br/>/v2/search" --> F[Firecrawl API]
-    F --> P[Playwright] --> W
-    F --- R[(Redis)] & Q[(RabbitMQ)] & PG[(Postgres)]
-    F -- "Suche" --> S
+    A -- "POST /scrape (nur bei Bedarf)" --> P[Browser-Dienst<br/>Headless-Chromium]
+    P -- "über eigenen SSRF-Proxy" --> W
+    A -. "optional: /v2/scrape" .-> F[Firecrawl<br/>vollständig]
     A --- D[(SQLite<br/>Cache · Settings · Verlauf)]
     A -. "optional, Opt-in" .-> O[OpenRouter]
 ```
@@ -27,7 +26,9 @@ flowchart LR
 | `app/extract/price.py` | Preis-Parser für DE/EN/CH-Formate und Währungen |
 | `app/extract/product.py` | Produkt-Extraktion: JSON-LD → Microdata → Meta → Heuristik; Breadcrumbs, ItemList |
 | `app/matching.py` | Produktabgleich (GTIN, Modellnummern, Varianten, Token-Ähnlichkeit), Kategorie-Ableitung |
-| `app/providers/` | I/O: HTTP-Clients (intern / öffentlich mit IP-Pinning), Firecrawl, SearXNG, Suche mit Fallback, Smart Fetch mit Cache |
+| `app/providers/` | I/O: HTTP-Clients (intern / öffentlich mit IP-Pinning), SearXNG, Suche mit Fallback, Smart Fetch mit Cache |
+| `app/providers/render.py` | Renderer-Auswahl (Browser-Dienst → optional Firecrawl), Prüfung der finalen URL |
+| `app/providers/browser.py` | Client für den Browser-Dienst (Firecrawl `playwright-service`), Circuit Breaker, Größenlimit |
 | `app/extract/schema.py` | Robuste Helfer für schema.org-Daten (JSON-LD, Microdata) |
 | `app/providers/portals.py` | Geizhals/idealo: Suche + Händlerliste (JSON-LD bzw. HTML), Cache 3 h |
 | `app/services/offers.py` | Use-Case „Wo gibt’s das?“ |
@@ -40,7 +41,7 @@ flowchart LR
 1. **Identifikation:** Link → Produktseite lesen (GTIN, Marke, MPN, Preis); Bild → Barcode/OCR.
 2. **Abfragen:** GTIN, „Name kaufen“, „Name preis“, ggf. „Marke MPN“, parallel ausgeführt.
 3. **Filter:** keine Nicht-Shops (Video, Foren, Wikis), max. ein Treffer pro Domain, Shop-Ausschlüsse.
-4. **Prüfen:** Seiten parallel abrufen (Cache → direkt → Firecrawl), Produkt extrahieren.
+4. **Prüfen:** Seiten parallel abrufen (Cache → direkt → Browser-Dienst), Produkt extrahieren.
 5. **Abgleich:** `match_score` ≥ 0,6 sicher, 0,45–0,6 unsicher (ausgeblendet), sonst verworfen.
 6. **Preisportale (parallel zu 2–5):** Geizhals/idealo-Suche → passendsten Treffer per
    `match_score` wählen (GTIN nicht strikt, da Portale teils abweichende Varianten-EANs führen) →

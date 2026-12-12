@@ -13,7 +13,7 @@ RUN pip wheel --wheel-dir /wheels -r requirements.txt
 FROM python:${PYTHON_VERSION}-slim
 ARG WITH_OCR=true
 LABEL org.opencontainers.image.title="PriceScout" \
-      org.opencontainers.image.description="Selbst gehostete Preis- und Alternativensuche (Firecrawl + SearXNG)" \
+      org.opencontainers.image.description="Selbst gehostete Preis- und Alternativensuche (SearXNG + Headless-Browser)" \
       org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -23,7 +23,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/data \
     PORT=47821 \
     WORKERS=1 \
-    FORWARDED_ALLOW_IPS=127.0.0.1
+    FORWARDED_ALLOW_IPS=127.0.0.1 \
+    MALLOC_ARENA_MAX=2
 
 # Tesseract (klassische OCR, kein KI-Modell) – per Build-Arg abschaltbar
 RUN if [ "$WITH_OCR" = "true" ]; then \

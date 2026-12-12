@@ -405,7 +405,7 @@ const form = $("#settings-form");
 async function loadSettings() {
   const s = await api("/api/settings");
   form.max_results.value = s.max_results ?? s.defaults.max_results;
-  form.use_firecrawl.checked = !!s.use_firecrawl;
+  form.use_browser.checked = s.use_browser !== false;
   form.exclude_domains.value = s.exclude_domains || "";
   form.portal_geizhals.checked = s.portal_geizhals !== false;
   form.portal_idealo.checked = s.portal_idealo !== false;
@@ -417,7 +417,7 @@ async function loadSettings() {
   await refreshStatus();
   const yes = (b) => (b ? "✓ verfügbar" : "✗ nicht verfügbar");
   const info = [
-    ["Version", statusInfo.version], ["Firecrawl", yes(statusInfo.firecrawl)], ["SearXNG", yes(statusInfo.searxng)],
+    ["Version", statusInfo.version], ["Browser-Dienst", statusInfo.browser ? `✓ verfügbar (${statusInfo.browser_backend === "firecrawl" ? "Firecrawl" : "Playwright"})` : "✗ nicht verfügbar"], ["SearXNG", yes(statusInfo.searxng)],
     ["Barcode-Erkennung", yes(statusInfo.barcode)], ["Texterkennung (OCR)", yes(statusInfo.ocr)],
     ["KI-Fallback", statusInfo.llm ? "✓ aktiv" : "– aus"], ["Suchanbieter", statusInfo.search_provider],
   ];
@@ -428,7 +428,7 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = {
     max_results: Number(form.max_results.value) || null,
-    use_firecrawl: form.use_firecrawl.checked,
+    use_browser: form.use_browser.checked,
     exclude_domains: form.exclude_domains.value,
     portal_geizhals: form.portal_geizhals.checked,
     portal_idealo: form.portal_idealo.checked,

@@ -59,7 +59,7 @@ def _same_brand(ident: Identity, name: str, brand: str) -> bool:
 
 
 async def find_alternatives(ident: Identity, limit: int, excluded: set[str], price_mode: str = "any",
-                            other_brands: bool = True, use_firecrawl: bool = True,
+                            other_brands: bool = True, use_browser: bool = True,
                             use_llm: bool = False, portals: list[str] | None = None) -> AsyncIterator[dict]:
     portals = [p for p in (portals or []) if p in PORTALS]
     price_mode = price_mode if price_mode in PRICE_MODES else "any"
@@ -116,7 +116,7 @@ async def find_alternatives(ident: Identity, limit: int, excluded: set[str], pri
             if is_excluded(h["url"], excluded) or is_aggregator(h["url"]):
                 continue
             try:
-                p = await fetch_product(h["url"], use_firecrawl)
+                p = await fetch_product(h["url"], use_browser)
             except Exception as exc:  # noqa: BLE001
                 log.debug("Vorschlag nicht ladbar: %s", type(exc).__name__)
                 continue
@@ -133,7 +133,7 @@ async def find_alternatives(ident: Identity, limit: int, excluded: set[str], pri
 
     # 2) Preisportale: Kategorie-Suche liefert viele Produkte mit „ab“-Preis
     if portals:
-        res = await asyncio.gather(*(portal_search(pt, keywords, use_firecrawl) for pt in portals),
+        res = await asyncio.gather(*(portal_search(pt, keywords, use_browser) for pt in portals),
                                    return_exceptions=True)
         for pt, hits in zip(portals, res, strict=True):
             label = PORTALS[pt]["label"]
@@ -161,7 +161,7 @@ async def find_alternatives(ident: Identity, limit: int, excluded: set[str], pri
     yield {"type": "progress", "stage": "scrape", "message": f"Prüfe {len(urls)} Seiten …", "total": len(urls)}
 
     done = 0
-    async for url, p, err in as_completed_limited(urls, lambda u: fetch_product(u, use_firecrawl)):
+    async for url, p, err in as_completed_limited(urls, lambda u: fetch_product(u, use_browser)):
         done += 1
         yield {"type": "tick", "done": done, "total": len(urls)}
         if err is not None or p is None:

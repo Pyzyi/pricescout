@@ -1,15 +1,20 @@
 # ===========================================================================
-#  PriceScout – Vollständiger Stack (App + SearXNG + Firecrawl self-hosted)
+#  PriceScout – Standard-Stack (App + SearXNG + Browser-Dienst)
 #
 #  Start:   docker compose up -d
 #  Aufruf:  http://<server-ip>:47821
 #
+#  RAM gesamt ca. 500-700 MB (App ~90 MB, SearXNG ~150 MB, Browser ~300 MB).
+#  Der Browser-Dienst (Headless-Chromium aus dem Firecrawl-Projekt) rendert
+#  JavaScript-Shops und wird nur genutzt, wenn der direkte Abruf nicht reicht.
+#
+#  Varianten:
+#    docker-compose.lite.yml      – ohne Browser-Dienst (~250 MB, z. B. Raspberry Pi)
+#    docker-compose.firecrawl.yml – mit vollständigem Firecrawl (~1,3-3 GB)
+#
 #  ZimaOS/CasaOS: bitte deploy/zimaos/docker-compose.yml importieren.
 #  Anderer Port: die linke Zahl unter "ports" ändern (z. B. "50000:47821").
-#
 #  Alle Werte lassen sich über eine .env-Datei anpassen (siehe .env.example).
-#  Für schwache Geräte (Raspberry Pi, ältere NAS) gibt es docker-compose.lite.yml
-#  ohne Firecrawl (~150 MB RAM statt ~2-4 GB).
 # ===========================================================================
 name: pricescout
 
@@ -18,23 +23,6 @@ x-logging: &logging
   options:
     max-size: "5m"
     max-file: "2"
-
-x-firecrawl-env: &firecrawl-env
-  REDIS_URL: redis://firecrawl-redis:6379
-  REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
-  PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
-  POSTGRES_USER: postgres
-  POSTGRES_PASSWORD: ${FIRECRAWL_DB_PASSWORD:-postgres}
-  POSTGRES_DB: postgres
-  POSTGRES_HOST: firecrawl-postgres
-  POSTGRES_PORT: 5432
-  USE_DB_AUTHENTICATION: "false"
-  NUM_WORKERS_PER_QUEUE: ${FIRECRAWL_WORKERS:-4}
-  CRAWL_CONCURRENT_REQUESTS: ${FIRECRAWL_CONCURRENCY:-6}
-  MAX_CONCURRENT_JOBS: ${FIRECRAWL_CONCURRENCY:-6}
-  BROWSER_POOL_SIZE: ${FIRECRAWL_BROWSERS:-3}
-  SEARXNG_ENDPOINT: http://searxng:8080
-  LOGGING_LEVEL: warn
 
 services:
   # ------------------------------------------------------------- PriceScout
@@ -53,15 +41,17 @@ services:
       PORT: 47821            # muss zur rechten Zahl unter "ports" passen
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
-      FIRECRAWL_URL: http://firecrawl-api:3002
+      BROWSER_URL: ${BROWSER_URL:-http://browser:3000}
+      BROWSER_TIMEOUT: ${BROWSER_TIMEOUT:-25}
+      FIRECRAWL_URL: "off"
       SEARXNG_URL: http://searxng:8080
-      SEARCH_PROVIDER: ${SEARCH_PROVIDER:-searxng}
       SEARCH_LANGUAGE: ${SEARCH_LANGUAGE:-de}
       SEARCH_COUNTRY: ${SEARCH_COUNTRY:-de}
       DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-EUR}
       MAX_CONCURRENCY: ${MAX_CONCURRENCY:-6}
       MAX_RESULTS: ${MAX_RESULTS:-12}
       CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-21600}
+      BROWSER_CONCURRENCY: ${BROWSER_PAGES:-3}
       APP_PASSWORD: ${APP_PASSWORD:-}
       APP_SECRET: ${APP_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -90,95 +80,40 @@ services:
       SEARXNG_BASE_URL: http://searxng:8080/
     volumes:
       - ${APPDATA:-./data}/searxng:/etc/searxng
-    mem_limit: 512m
+    mem_limit: 384m
     networks: [backend]
     logging: *logging
 
-  # -------------------------------------------------------- Firecrawl (lokal)
-  firecrawl-api:
-    image: ghcr.io/firecrawl/firecrawl:${FIRECRAWL_VERSION:-latest}
-    container_name: pricescout-firecrawl
+  # ------------------------------------------- Browser-Dienst (JavaScript-Shops)
+  browser:
+    image: ghcr.io/firecrawl/playwright-service:${BROWSER_VERSION:-latest}
+    container_name: pricescout-browser
     restart: unless-stopped
-    command: node dist/src/harness.js --start-docker
-    environment:
-      <<: *firecrawl-env
-      HOST: "0.0.0.0"
-      PORT: 3002
-      WORKER_PORT: 3005
-      NUQ_RABBITMQ_URL: amqp://firecrawl-rabbitmq:5672
-      ENV: local
-    depends_on:
-      firecrawl-redis:
-        condition: service_started
-      firecrawl-playwright:
-        condition: service_started
-      firecrawl-rabbitmq:
-        condition: service_healthy
-      firecrawl-postgres:
-        condition: service_healthy
-    ulimits:
-      nofile: { soft: 65535, hard: 65535 }
-    mem_limit: ${FIRECRAWL_MEM:-3g}
-    networks: [backend]
-    logging: *logging
-
-  firecrawl-playwright:
-    image: ghcr.io/firecrawl/playwright-service:${FIRECRAWL_VERSION:-latest}
-    container_name: pricescout-playwright
-    restart: unless-stopped
+    # Startet den Dienst direkt statt über "pnpm start" (= derselbe Befehl): ein Node-Prozess
+    # (~50 MB) weniger. Sollte ein künftiges Image anders aufgebaut sein, die Zeile entfernen.
+    command: ["node", "dist/api.js"]
     environment:
       PORT: 3000
-      BLOCK_MEDIA: "true"
-      MAX_CONCURRENT_PAGES: ${FIRECRAWL_CONCURRENCY:-6}
+      BLOCK_MEDIA: "true"              # keine Bilder/Videos/Schriften laden
+      MAX_CONCURRENT_PAGES: ${BROWSER_PAGES:-3}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
     tmpfs:
       - /tmp/.cache:noexec,nosuid,size=512m
-    mem_limit: ${PLAYWRIGHT_MEM:-2g}
+    mem_limit: ${BROWSER_MEM:-1g}
     networks: [backend]
-    logging: *logging
-
-  firecrawl-redis:
-    image: docker.io/library/redis:7-alpine
-    container_name: pricescout-redis
-    restart: unless-stopped
-    command: redis-server --save "" --appendonly no --maxmemory 256mb --maxmemory-policy noeviction
-    mem_limit: 300m
-    networks: [backend]
-    logging: *logging
-
-  firecrawl-rabbitmq:
-    image: docker.io/library/rabbitmq:3-alpine
-    container_name: pricescout-rabbitmq
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 15s
-    mem_limit: 400m
-    networks: [backend]
-    logging: *logging
-
-  firecrawl-postgres:
-    image: ghcr.io/firecrawl/nuq-postgres:${FIRECRAWL_VERSION:-latest}
-    container_name: pricescout-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${FIRECRAWL_DB_PASSWORD:-postgres}
-      POSTGRES_DB: postgres
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 10s
-    mem_limit: 512m
-    networks: [backend]
-    logging: *logging
+    logging:
+      driver: json-file
+      options:                         # protokolliert abgerufene Shop-URLs -> kurz halten
+        max-size: "1m"
+        max-file: "1"
 
 networks:
   frontend:

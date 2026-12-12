@@ -20,6 +20,7 @@ from .config import settings
 from .db import db
 from .identify import IdentifyError, identify, pytesseract, zxingcpp
 from .llm import llm_ready
+from .providers.browser import browser
 from .providers.fetch import FetchError, safe_get_bytes
 from .providers.firecrawl import firecrawl
 from .providers.http import close_client
@@ -49,8 +50,11 @@ async def _housekeeping_loop() -> None:
 async def lifespan(_: FastAPI):
     db.open()
     task = asyncio.create_task(_housekeeping_loop())
-    log.info("PriceScout %s gestartet (Firecrawl: %s, Suche: %s)", __version__,
+    log.info("PriceScout %s gestartet (Browser-Dienst: %s, Firecrawl: %s, Suche: %s)", __version__,
+             "an" if settings.browser_enabled else "aus",
              "an" if settings.firecrawl_enabled else "aus", settings.search_provider)
+    if settings.search_provider == "firecrawl" and not settings.firecrawl_enabled:
+        log.warning("SEARCH_PROVIDER=firecrawl, aber FIRECRAWL_URL ist nicht gesetzt – es wird SearXNG genutzt.")
     yield
     task.cancel()
     await close_client()
@@ -73,7 +77,7 @@ async def healthz():
 
 @app.get("/api/status")
 async def status():
-    fc, sx, llm = await asyncio.gather(firecrawl.health(), searxng_health(), llm_ready())
+    br, fc, sx, llm = await asyncio.gather(browser.health(), firecrawl.health(), searxng_health(), llm_ready())
     ocr = False
     if pytesseract is not None and settings.ocr_enabled:
         with contextlib.suppress(Exception):
@@ -81,7 +85,8 @@ async def status():
             ocr = True
     return {
         "version": __version__,
-        "firecrawl": fc,
+        "browser": br or fc,      # JavaScript-Rendering verfügbar (Browser-Dienst oder Firecrawl)
+        "browser_backend": "browser" if br else ("firecrawl" if fc else None),
         "searxng": sx,
         "llm": llm,
         "ocr": ocr,
@@ -101,7 +106,7 @@ async def _stream(mode: str, text: str | None, image: bytes | None, price_mode: 
     started = time.perf_counter()
     s = await db.get_settings()
     limit = int(s.get("max_results") or settings.max_results)
-    use_fc = bool(s.get("use_firecrawl", True))
+    use_browser = bool(s.get("use_browser", True))
     use_llm = bool(s.get("llm_enabled"))
     raw_excl = (s.get("exclude_domains") or "").split(",")
     excluded = {d.strip().lower().removeprefix("www.") for d in raw_excl if d.strip()}
@@ -109,7 +114,7 @@ async def _stream(mode: str, text: str | None, image: bytes | None, price_mode: 
 
     yield _sse({"type": "progress", "stage": "identify", "message": "Analysiere Eingabe …"})
     try:
-        ident = await identify(text=text, image=image, use_firecrawl=use_fc, allow_llm=use_llm)
+        ident = await identify(text=text, image=image, use_browser=use_browser, allow_llm=use_llm)
     except (IdentifyError, UnsafeURLError) as exc:
         yield _sse({"type": "error", "message": str(exc)})
         yield _sse({"type": "done"})
@@ -123,8 +128,8 @@ async def _stream(mode: str, text: str | None, image: bytes | None, price_mode: 
         return
     yield _sse({"type": "identity", "identity": ident.to_dict()})
 
-    gen = (find_offers(ident, limit, excluded, use_fc, portals) if mode == "offers"
-           else find_alternatives(ident, limit, excluded, price_mode, other_brands, use_fc, use_llm,
+    gen = (find_offers(ident, limit, excluded, use_browser, portals) if mode == "offers"
+           else find_alternatives(ident, limit, excluded, price_mode, other_brands, use_browser, use_llm,
                              portals))
     summary: dict | None = None
     try:
@@ -201,7 +206,7 @@ class SettingsIn(BaseModel):
     llm_enabled: bool | None = None
     openrouter_model: str | None = Field(None, max_length=120, pattern=r"^[\w.\-:/]+$")
     max_results: int | None = Field(None, ge=3, le=40)
-    use_firecrawl: bool | None = None
+    use_browser: bool | None = None
     exclude_domains: str | None = Field(None, max_length=2000)
     portal_geizhals: bool | None = None
     portal_idealo: bool | None = None

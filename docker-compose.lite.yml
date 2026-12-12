@@ -1,7 +1,7 @@
 # ===========================================================================
-#  PriceScout LITE – App + SearXNG, OHNE Firecrawl
+#  PriceScout LITE – App + SearXNG, OHNE Browser-Dienst
 #
-#  Für Raspberry Pi, ältere NAS & Geräte mit wenig RAM (~150-300 MB gesamt).
+#  Für Raspberry Pi, ältere NAS & Geräte mit wenig RAM (~200-250 MB gesamt).
 #  Shops werden direkt abgerufen; reine JavaScript-Shops liefern hier ggf.
 #  keine Preise. Alles andere funktioniert identisch.
 #
@@ -31,6 +31,7 @@ services:
       PORT: 47821            # muss zur rechten Zahl unter "ports" passen
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
+      BROWSER_URL: "off"
       FIRECRAWL_URL: "off"
       SEARXNG_URL: http://searxng:8080
       SEARCH_LANGUAGE: ${SEARCH_LANGUAGE:-de}

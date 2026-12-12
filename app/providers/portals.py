@@ -321,7 +321,7 @@ def portal_domains(enabled: list[str]) -> set[str]:
     return out
 
 
-async def portal_search(portal: str, query: str, use_firecrawl: bool = True) -> list[PortalHit]:
+async def portal_search(portal: str, query: str, use_browser: bool = True) -> list[PortalHit]:
     host = _host(portal)
     cfg = PORTALS.get(portal)
     if not host or not cfg or not query.strip():
@@ -331,20 +331,20 @@ async def portal_search(portal: str, query: str, use_firecrawl: bool = True) -> 
     cached = await db.cache_get(key)
     if cached is not None:
         return [PortalHit(**h) for h in cached]
-    html, final = await fetch_html(url, use_firecrawl, require=cfg["search_ok"])
+    html, final = await fetch_html(url, use_browser, require=cfg["search_ok"])
     hits = await asyncio.to_thread(cfg["parse_search"], html, final)
     await db.cache_set(key, [h.as_dict() for h in hits], min(settings.cache_ttl_seconds, PORTAL_CACHE_TTL))
     return hits
 
 
-async def portal_product(portal: str, url: str, use_firecrawl: bool = True) -> PortalProduct:
+async def portal_product(portal: str, url: str, use_browser: bool = True) -> PortalProduct:
     cfg = PORTALS[portal]
     key = db.cache_key("portal-product", portal, url)
     cached = await db.cache_get(key)
     if cached is not None:
         offers = [Product(**o) for o in cached.pop("offers")]
         return PortalProduct(offers=offers, **cached)
-    html, final = await fetch_html(url, use_firecrawl, require=cfg["product_ok"])
+    html, final = await fetch_html(url, use_browser, require=cfg["product_ok"])
     pp = await asyncio.to_thread(cfg["parse_product"], html, final)
     data = {k: v for k, v in pp.__dict__.items() if k != "offers"}
     data["offers"] = [o.__dict__ for o in pp.offers]

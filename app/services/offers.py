@@ -72,13 +72,13 @@ def best_portal_hit(ident: Identity, hits: list[PortalHit]) -> tuple[PortalHit |
     return (hit, score) if score >= SURE else (None, score)
 
 
-async def _portal_stream(portal: str, ident: Identity, use_firecrawl: bool) -> AsyncIterator[dict]:
+async def _portal_stream(portal: str, ident: Identity, use_browser: bool) -> AsyncIterator[dict]:
     label = PORTALS[portal]["label"]
     query = ident.gtin if (ident.gtin and not ident.name) else ident.best_query
     try:
-        hits = await portal_search(portal, query, use_firecrawl)
+        hits = await portal_search(portal, query, use_browser)
         if not hits and ident.gtin and query != ident.gtin:
-            hits = await portal_search(portal, ident.gtin, use_firecrawl)
+            hits = await portal_search(portal, ident.gtin, use_browser)
     except Exception as exc:  # noqa: BLE001 – Portal ist optional
         log.info("%s-Suche fehlgeschlagen: %s", label, type(exc).__name__)
         yield {"type": "progress", "stage": "portal", "message": f"{label} nicht erreichbar"}
@@ -88,7 +88,7 @@ async def _portal_stream(portal: str, ident: Identity, use_firecrawl: bool) -> A
         yield {"type": "progress", "stage": "portal", "message": f"{label}: kein passendes Produkt gefunden"}
         return
     try:
-        pp = await portal_product(portal, hit.url, use_firecrawl)
+        pp = await portal_product(portal, hit.url, use_browser)
     except Exception as exc:  # noqa: BLE001 – Portal ist optional
         log.info("%s-Produktseite fehlgeschlagen: %s", label, type(exc).__name__)
         yield {"type": "progress", "stage": "portal", "message": f"{label}: Produktseite nicht lesbar"}
@@ -109,7 +109,7 @@ async def _portal_stream(portal: str, ident: Identity, use_firecrawl: bool) -> A
                                                        portal_url=hit.url)}
 
 
-async def _web_stream(ident: Identity, limit: int, excluded: set[str], use_firecrawl: bool) -> AsyncIterator[dict]:
+async def _web_stream(ident: Identity, limit: int, excluded: set[str], use_browser: bool) -> AsyncIterator[dict]:
     pending: list[Product] = []   # EAN-Suche ohne Namen: erst bewerten, wenn Name bekannt
 
     def judge(p: Product) -> dict | None:
@@ -125,7 +125,7 @@ async def _web_stream(ident: Identity, limit: int, excluded: set[str], use_firec
     yield {"type": "progress", "stage": "scrape", "message": f"Prüfe {len(urls)} Shops …", "total": len(urls)}
 
     done = 0
-    async for _url, product, err in as_completed_limited(urls, lambda u: fetch_product(u, use_firecrawl)):
+    async for _url, product, err in as_completed_limited(urls, lambda u: fetch_product(u, use_browser)):
         done += 1
         yield {"type": "tick", "done": done, "total": len(urls)}
         if err is not None or product is None:
@@ -149,7 +149,7 @@ async def _web_stream(ident: Identity, limit: int, excluded: set[str], use_firec
             yield {"type": "offer", "offer": o}
 
 
-async def find_offers(ident: Identity, limit: int, excluded: set[str], use_firecrawl: bool = True,
+async def find_offers(ident: Identity, limit: int, excluded: set[str], use_browser: bool = True,
                       portals: list[str] | None = None) -> AsyncIterator[dict]:
     portals = [p for p in (portals or []) if p in PORTALS]
     offers: list[dict] = []
@@ -166,7 +166,7 @@ async def find_offers(ident: Identity, limit: int, excluded: set[str], use_firec
     # Ursprungsseite selbst ist ebenfalls ein Angebot
     if ident.source_url and ident.price is not None:
         try:
-            src = await fetch_product(ident.source_url, use_firecrawl)
+            src = await fetch_product(ident.source_url, use_browser)
             src.match = 1.0
             o = offer_payload(src, uncertain=False, is_source=True)
             if add(o):
@@ -176,8 +176,8 @@ async def find_offers(ident: Identity, limit: int, excluded: set[str], use_firec
 
     # Portal-Domains nicht zusätzlich als „Shop“ abrufen – sie werden gezielt ausgewertet
     web_excluded = excluded | portal_domains(portals)
-    streams = [_portal_stream(p, ident, use_firecrawl) for p in portals]
-    streams.append(_web_stream(ident, limit, web_excluded, use_firecrawl))
+    streams = [_portal_stream(p, ident, use_browser) for p in portals]
+    streams.append(_web_stream(ident, limit, web_excluded, use_browser))
 
     async for event in merge_streams(*streams):
         if event["type"] == "offer":

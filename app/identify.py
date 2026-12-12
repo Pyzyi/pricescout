@@ -173,7 +173,7 @@ async def download_image(url: str, max_bytes: int) -> bytes:
 
 # ------------------------------------------------------------------ Einstieg
 async def identify(text: str | None = None, image: bytes | None = None,
-                   use_firecrawl: bool = True, allow_llm: bool = True) -> Identity:
+                   use_browser: bool = True, allow_llm: bool = True) -> Identity:
     if image:
         return await identify_image_bytes(image, allow_llm)
 
@@ -193,7 +193,7 @@ async def identify(text: str | None = None, image: bytes | None = None,
             data = await download_image(text, settings.max_upload_mb * 1024 * 1024)
             return await identify_image_bytes(data, allow_llm)
         try:
-            p = await fetch_product(text, use_firecrawl=use_firecrawl)
+            p = await fetch_product(text, use_browser=use_browser)
         except FetchError as exc:
             raise IdentifyError(f"Seite konnte nicht gelesen werden ({exc}).") from exc
         if not p.name:

@@ -94,3 +94,20 @@ async def close_client() -> None:
         if c is not None:
             await c.aclose()
     _client = _public_client = None
+
+
+class ResponseTooLarge(Exception):
+    pass
+
+
+async def read_capped(r: httpx.Response, max_bytes: int) -> bytes:
+    """Liest einen (bereits entpackten) Antwortkörper, höchstens `max_bytes`.
+
+    Schützt auch bei den internen Diensten vor unbegrenzt großen Antworten.
+    """
+    buf = bytearray()
+    async for chunk in r.aiter_bytes():
+        buf += chunk
+        if len(buf) > max_bytes:
+            raise ResponseTooLarge(f"Antwort größer als {max_bytes // (1024 * 1024)} MB")
+    return bytes(buf)

@@ -5,13 +5,10 @@ import asyncio
 import re
 import statistics
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
-from typing import TypeVar
 
 from ..config import settings
 from ..models import Product
 from ..providers.search import domain_of
-
-T = TypeVar("T")
 
 AGGREGATOR_DOMAINS = {
     "idealo.de", "idealo.at", "geizhals.de", "geizhals.at", "geizhals.eu", "guenstiger.de",
@@ -35,7 +32,7 @@ def is_aggregator(url: str) -> bool:
     return any(d == a or d.endswith("." + a) for a in AGGREGATOR_DOMAINS)
 
 
-async def as_completed_limited(items: Iterable[T], worker: Callable[[T], Awaitable]) -> AsyncIterator:
+async def as_completed_limited[T](items: Iterable[T], worker: Callable[[T], Awaitable]) -> AsyncIterator:
     """Führt worker parallel aus und liefert Ergebnisse in Fertig-Reihenfolge.
     Begrenzung je Suche (MAX_CONCURRENCY) und zusätzlich global, damit eine einzelne
     langsame Suche andere nicht vollständig blockiert."""

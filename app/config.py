@@ -29,12 +29,23 @@ def _int(name: str, default: int, lo: int | None = None, hi: int | None = None) 
     return v
 
 
+def _enabled(url: str) -> bool:
+    return bool(url) and url.lower() not in {"off", "none", "false", "disabled", "0"}
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("DATA_DIR", "/data")))
 
-    # Firecrawl (self-hosted). Leer = Firecrawl deaktiviert -> direkter Abruf.
-    firecrawl_url: str = field(default_factory=lambda: os.getenv("FIRECRAWL_URL", "http://firecrawl-api:3002").rstrip("/"))
+    # Browser-Dienst für JavaScript-Shops (Firecrawl playwright-service, ein Container).
+    # "off" = deaktiviert -> Shops werden nur direkt abgerufen.
+    browser_url: str = field(default_factory=lambda: os.getenv("BROWSER_URL", "http://browser:3000").rstrip("/"))
+    browser_timeout: int = field(default_factory=lambda: _int("BROWSER_TIMEOUT", 25, 5, 120))
+    browser_wait_ms: int = field(default_factory=lambda: _int("BROWSER_WAIT_MS", 750, 0, 10_000))
+    browser_concurrency: int = field(default_factory=lambda: _int("BROWSER_CONCURRENCY", 3, 1, 16))
+
+    # Vollständiges Firecrawl (optional, deutlich mehr RAM). "off" = deaktiviert.
+    firecrawl_url: str = field(default_factory=lambda: os.getenv("FIRECRAWL_URL", "off").rstrip("/"))
     firecrawl_api_key: str = field(default_factory=lambda: os.getenv("FIRECRAWL_API_KEY", "local"))
     firecrawl_timeout: int = field(default_factory=lambda: _int("FIRECRAWL_TIMEOUT", 30, 5, 120))
 
@@ -69,8 +80,12 @@ class Settings:
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").upper())
 
     @property
+    def browser_enabled(self) -> bool:
+        return _enabled(self.browser_url)
+
+    @property
     def firecrawl_enabled(self) -> bool:
-        return bool(self.firecrawl_url) and self.firecrawl_url.lower() not in {"off", "none", "false", "disabled"}
+        return _enabled(self.firecrawl_url)
 
 
 settings = Settings()
