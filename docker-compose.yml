@@ -2,7 +2,10 @@
 #  PriceScout – Vollständiger Stack (App + SearXNG + Firecrawl self-hosted)
 #
 #  Start:   docker compose up -d
-#  Aufruf:  http://<server-ip>:8080
+#  Aufruf:  http://<server-ip>:47821
+#
+#  ZimaOS/CasaOS: bitte deploy/zimaos/docker-compose.yml importieren.
+#  Anderer Port: die linke Zahl unter "ports" ändern (z. B. "50000:47821").
 #
 #  Alle Werte lassen sich über eine .env-Datei anpassen (siehe .env.example).
 #  Für schwache Geräte (Raspberry Pi, ältere NAS) gibt es docker-compose.lite.yml
@@ -44,7 +47,7 @@ services:
     container_name: pricescout
     restart: unless-stopped
     ports:
-      - "${PORT:-8080}:8080"
+      - "47821:47821"   # Host:Container
     environment:
       TZ: ${TZ:-Europe/Berlin}
       PUID: ${PUID:-1000}

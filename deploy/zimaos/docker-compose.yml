@@ -14,7 +14,7 @@ x-casaos:
   author: PriceScout
   developer: PriceScout
   category: Utilities
-  port_map: "8080"
+  port_map: "47821"
   scheme: http
   index: /
   title:
@@ -58,7 +58,7 @@ services:
     container_name: pricescout
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "47821:47821"
     environment:
       TZ: Europe/Berlin
       PUID: 1000
@@ -94,7 +94,7 @@ services:
         - container: PUID
           description: { en_us: "User ID for /data", de_de: "Benutzer-ID für /data" }
       ports:
-        - container: "8080"
+        - container: "47821"
           description: { en_us: "Web UI", de_de: "Weboberfläche" }
       volumes:
         - container: /data

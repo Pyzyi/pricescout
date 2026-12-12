@@ -64,7 +64,7 @@ docker compose up -d            # kompletter Stack inkl. Firecrawl
 docker compose -f docker-compose.lite.yml up -d
 ```
 
-Danach im Browser `http://<server-ip>:8080` öffnen.
+Danach im Browser `http://<server-ip>:47821` öffnen.
 
 | Variante | Container | RAM (ca.) | Wann? |
 |---|---|---|---|
@@ -79,7 +79,8 @@ Beim ersten Start legt PriceScout automatisch eine passende SearXNG-Konfiguratio
 ZimaOS kann Compose-Dateien importieren, aber keine Images bauen. Das fertige Multi-Arch-Image
 (amd64 + arm64) wird per GitHub Actions nach `ghcr.io/pyzyi/pricescout:latest` veröffentlicht.
 
-1. Inhalt von [`deploy/zimaos/docker-compose.yml`](deploy/zimaos/docker-compose.yml) kopieren.
+1. Inhalt von [`deploy/zimaos/docker-compose.yml`](deploy/zimaos/docker-compose.yml) kopieren – **nicht** die
+   `docker-compose.yml` im Hauptverzeichnis: Deren `${VARIABLE:-Standard}`-Platzhalter versteht der ZimaOS-Import nicht.
 2. ZimaOS → **App Store** → **＋** → **Benutzerdefinierte App installieren** → **Importieren**
    → Inhalt einfügen → **Installieren**.
 
@@ -107,7 +108,7 @@ Alle Optionen sind in [`.env.example`](.env.example) dokumentiert. Die wichtigst
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `PORT` | `8080` | Port der Weboberfläche |
+| Port | `47821` | Weboberfläche; zum Ändern in der Compose-Datei die linke Zahl unter `ports` anpassen |
 | `APPDATA` | `./data` | Datenverzeichnis |
 | `PUID` / `PGID` | `1000` | Dateibesitzer (Unraid: `99`/`100`) |
 | `APP_PASSWORD` | leer | Optionaler Passwortschutz (HTTP Basic) |

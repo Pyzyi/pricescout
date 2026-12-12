@@ -34,13 +34,13 @@ jobs:
           cache-from: type=gha
       - name: Smoke test
         run: |
-          docker run -d --name smoke -p 8080:8080 -e FIRECRAWL_URL=off pricescout:smoke
+          docker run -d --name smoke -p 47821:47821 -e FIRECRAWL_URL=off pricescout:smoke
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz; then break; fi
+            if curl -fsS http://127.0.0.1:47821/healthz; then break; fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8080/healthz
-          curl -fsS http://127.0.0.1:8080/ | grep -q PriceScout
+          curl -fsS http://127.0.0.1:47821/healthz
+          curl -fsS http://127.0.0.1:47821/ | grep -q PriceScout
           # Der App-Prozess darf nicht als root laufen
           test "$(docker exec smoke awk '/^Uid:/{print $2}' /proc/1/status)" != "0"
           docker logs smoke

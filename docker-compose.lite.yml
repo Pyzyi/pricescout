@@ -25,7 +25,7 @@ services:
     container_name: pricescout
     restart: unless-stopped
     ports:
-      - "${PORT:-8080}:8080"
+      - "47821:47821"   # Host:Container
     environment:
       TZ: ${TZ:-Europe/Berlin}
       PUID: ${PUID:-1000}

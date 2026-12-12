@@ -13,9 +13,9 @@
   <Privileged>false</Privileged>
   <Overview>Selbst gehostete Preis- und Alternativensuche. Link, Produktname, EAN oder Foto eingeben - PriceScout findet die günstigsten Shops oder Alternativen. Lokal mit SearXNG und Firecrawl, ohne KI-Pflicht.</Overview>
   <Category>Tools: Productivity:</Category>
-  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <WebUI>http://[IP]:[PORT:47821]/</WebUI>
   <ExtraParams>--read-only --tmpfs /tmp:size=64m --security-opt no-new-privileges:true</ExtraParams>
-  <Config Name="WebUI Port" Target="8080" Default="8080" Mode="tcp" Type="Port" Display="always" Required="true">8080</Config>
+  <Config Name="WebUI Port" Target="47821" Default="47821" Mode="tcp" Type="Port" Display="always" Required="true">47821</Config>
   <Config Name="AppData" Target="/data" Default="/mnt/user/appdata/pricescout" Mode="rw" Type="Path" Display="always" Required="true">/mnt/user/appdata/pricescout</Config>
   <Config Name="PUID" Target="PUID" Default="99" Type="Variable" Display="advanced" Required="true">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Type="Variable" Display="advanced" Required="true">100</Config>
