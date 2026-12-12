@@ -9,6 +9,7 @@ import asyncio
 import io
 import logging
 import re
+import warnings
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageOps
@@ -63,12 +64,19 @@ def is_image_url(url: str) -> bool:
 # ----------------------------------------------------------------------- Bilder
 def _load_image(data: bytes) -> Image.Image:
     try:
-        img = Image.open(io.BytesIO(data))
-        img = ImageOps.exif_transpose(img)
-        img = img.convert("RGB")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = Image.open(io.BytesIO(data))  # liest nur den Header
+    except (Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
+        raise IdentifyError("Bild hat zu viele Pixel.") from exc
     except Exception as exc:
         raise IdentifyError("Bild konnte nicht gelesen werden.") from exc
-    img.thumbnail((2000, 2000))
+    try:
+        img.draft("RGB", (2000, 2000))  # JPEG direkt verkleinert dekodieren
+        img.thumbnail((2000, 2000))     # erst verkleinern, dann konvertieren (Speicher)
+        img = ImageOps.exif_transpose(img).convert("RGB")
+    except Exception as exc:
+        raise IdentifyError("Bild konnte nicht gelesen werden.") from exc
     return img
 
 
@@ -134,7 +142,7 @@ async def identify_image_bytes(data: bytes, allow_llm: bool = True) -> Identity:
     if (len(meaningful) < 3) and allow_llm:
         try:
             res = await identify_image(await asyncio.to_thread(_to_jpeg, img))
-            name = " ".join(filter(None, [res.get("name"), res.get("model")])).strip()
+            name = " ".join(str(res.get(k) or "") for k in ("name", "model")).strip()
             if name or res.get("gtin"):
                 ident.method = "llm"
                 ident.brand = str(res.get("brand") or "")[:80]

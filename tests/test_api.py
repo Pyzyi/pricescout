@@ -121,7 +121,8 @@ def test_alternatives_flow(client):
 def test_barcode_image(client):
     zxingcpp = pytest.importorskip("zxingcpp")
     from PIL import Image
-    img = zxingcpp.write_barcode(zxingcpp.BarcodeFormat.EAN13, "4006381333931", width=400, height=160)
+    barcode = zxingcpp.create_barcode("4006381333931", zxingcpp.BarcodeFormat.EAN13)
+    img = zxingcpp.write_barcode_to_image(barcode, scale=4)
     pil = Image.fromarray(img.__array__() if hasattr(img, "__array__") else img).convert("RGB")
     framed = Image.new("RGB", (pil.width + 80, pil.height + 80), "white")
     framed.paste(pil, (40, 40))
@@ -140,3 +141,26 @@ def test_upload_too_large(client):
     big = b"0" * (9 * 1024 * 1024)
     r = client.post("/api/search", data={"mode": "offers"}, files={"image": ("x.jpg", big, "image/jpeg")})
     assert r.status_code == 413
+
+
+def test_unexpected_error_still_ends_stream(client, monkeypatch):
+    """Ein interner Fehler muss als Fehlermeldung ankommen – der Stream endet sauber."""
+    from app import main
+
+    async def boom(**_):
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(main, "identify", boom)
+    events = sse_events(client.post("/api/search", data={"mode": "offers", "query": "x"}).text)
+    assert [e["type"] for e in events][-2:] == ["error", "done"]
+    assert "kaputt" not in events[-2]["message"]  # keine internen Details an den Client
+
+
+def test_pixel_bomb_is_rejected(client):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("1", (8000, 6000)).save(buf, "PNG")  # 48 MP, aber nur wenige KB groß
+    r = client.post("/api/search", data={"mode": "offers"},
+                    files={"image": ("x.png", buf.getvalue(), "image/png")})
+    events = sse_events(r.text)
+    assert any(e["type"] == "error" and "Pixel" in e["message"] for e in events)

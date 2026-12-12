@@ -94,7 +94,8 @@ def test_offers_flow_with_portals():
     via = {o["shop"]: o.get("via") for o in offers}
     assert via["Technik Beta"] == "Geizhals" and via["Gamma Store"] == "idealo"
     summary = next(e for e in events if e["type"] == "summary")["summary"]
-    assert summary["min"] == 264.0
+    assert summary["min"] == 268.99                 # 264,00 € + 4,99 € Versand (Gamma Store)
+    assert summary["cheapest"]["shop"] == "Gamma Store"
 
 
 def test_portals_can_be_disabled():

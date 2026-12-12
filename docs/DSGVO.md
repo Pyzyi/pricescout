@@ -10,7 +10,7 @@
 | Datenminimierung | Keine Konten, keine IP-Speicherung, Tracking-Parameter werden aus URLs entfernt, Bilder nur im RAM |
 | Speicherbegrenzung | Cache läuft ab (Standard 6 h), Verlauf mit Löschfrist (Standard 30 Tage), stündliches Housekeeping |
 | Zweckbindung | Daten werden ausschließlich zur Durchführung der jeweiligen Suche verwendet |
-| Integrität & Vertraulichkeit | Verschlüsselter API-Key, gehärtete Container, CSP, optionaler Passwortschutz |
+| Integrität & Vertraulichkeit | Verschlüsselt gespeicherter API-Key (Schlüssel per `APP_SECRET` trennbar), gehärtete Container, CSP, optionaler Passwortschutz |
 | Transparenz | Datenschutzseite in der App (`/datenschutz.html`), Systemstatus und Einstellungen einsehbar |
 
 ## 2. Privacy by Design & by Default (Art. 25 DSGVO)
@@ -54,7 +54,8 @@ vor der Übertragung gewarnt. Ohne Aktivierung findet **keine** Drittlandübermi
 
 ## 6. Technische und organisatorische Maßnahmen (Art. 32 DSGVO)
 
-- Verschlüsselung gespeicherter Geheimnisse (Fernet), Schlüsseldatei mit Rechten `0600`.
+- Verschlüsselung gespeicherter Geheimnisse (Fernet). Schlüssel aus `APP_SECRET` oder aus einer
+  Schlüsseldatei (`0600`) im Datenverzeichnis; für getrennte Backups `APP_SECRET` verwenden.
 - Zugriffsschutz: optional `APP_PASSWORD`; für Zugriff aus dem Internet Reverse-Proxy mit TLS empfohlen.
 - Container-Härtung: Non-Root, Read-only-Dateisystem, `no-new-privileges`, minimale Capabilities.
 - Schutz vor SSRF/Missbrauch, Rate-Limit, Upload-Limits.

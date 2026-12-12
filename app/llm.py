@@ -59,12 +59,14 @@ async def _chat(messages: list[dict], max_tokens: int = 300) -> dict:
         raise LLMUnavailable("OpenRouter nicht erreichbar") from exc
     if r.status_code >= 400:
         raise LLMUnavailable(f"OpenRouter Fehler {r.status_code}")
-    content = (r.json().get("choices") or [{}])[0].get("message", {}).get("content") or "{}"
-    m = re.search(r"\{.*\}", content, re.S)
+    # Antworten von außen sind nicht vertrauenswürdig: jede Abweichung -> leeres Ergebnis
     try:
-        return orjson.loads(m.group(0)) if m else {}
-    except orjson.JSONDecodeError:
+        content = r.json()["choices"][0]["message"]["content"]
+        m = re.search(r"\{.*\}", str(content), re.S)
+        data = orjson.loads(m.group(0)) if m else {}
+    except (ValueError, LookupError, TypeError, AttributeError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 async def identify_image(image_jpeg: bytes) -> dict:

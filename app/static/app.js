@@ -252,6 +252,7 @@ function renderStats() {
       : stat("Spanne", money(s.spread, cur), `${s.spread_pct} % · ${s.count} Shops`),
   ];
   $("#stats").replaceChildren(...cells);
+  $("#stats").title = "Preise inkl. Versand, sofern der Shop die Versandkosten angibt";
   $("#stats").hidden = false;
 }
 
@@ -286,14 +287,17 @@ function render() {
 
 function renderOffers(items) {
   const shops = items.filter((o) => !o.aggregator && !o.uncertain && o.availability !== "out_of_stock");
-  const minP = Math.min(...shops.map((o) => o.price));
-  const maxP = Math.max(...shops.map((o) => o.price));
+  // gleiche Basis wie Sortierung und Statistik: Preis inkl. bekannter Versandkosten
+  const cost = (o) => o.total ?? o.price;
+  const minP = Math.min(...shops.map(cost));
+  const maxP = Math.max(...shops.map(cost));
   const tpl = $("#tpl-offer");
   const frag = document.createDocumentFragment();
   for (const o of items) {
     const li = tpl.content.firstElementChild.cloneNode(true);
-    const isMin = !o.aggregator && !o.uncertain && o.price === minP && shops.length > 1;
-    const isMax = !o.aggregator && !o.uncertain && o.price === maxP && shops.length > 1 && maxP !== minP;
+    const inShops = shops.includes(o);
+    const isMin = inShops && cost(o) === minP && shops.length > 1;
+    const isMax = inShops && cost(o) === maxP && shops.length > 1 && maxP !== minP;
     li.classList.toggle("cheapest", isMin);
     li.classList.toggle("priciest", isMax);
     li.classList.toggle("uncertain", !!o.uncertain);
@@ -353,7 +357,13 @@ $("#export").addEventListener("click", () => {
   for (const o of visibleItems()) {
     rows.push([o.shop, o.name, o.price, o.currency, o.shipping ?? "", o.availability, o.relevance ?? o.match, o.url]);
   }
-  const csv = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+  // Zellen, die mit = + - @ beginnen, würden Tabellenprogramme als Formel ausführen
+  const cell = (c) => {
+    let v = String(c ?? "");
+    if (/^[=+\-@\t\r]/.test(v) && typeof c !== "number") v = "'" + v;
+    return `"${v.replace(/"/g, '""')}"`;
+  };
+  const csv = rows.map((r) => r.map(cell).join(";")).join("\n");
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
   const a = el("a", { href: URL.createObjectURL(blob), download: `pricescout-${Date.now()}.csv` });
   document.body.append(a); a.click(); a.remove();

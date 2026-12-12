@@ -48,8 +48,8 @@ class Firecrawl:
             raise FirecrawlError("Firecrawl nicht erreichbar") from exc
         except httpx.TimeoutException as exc:
             raise FirecrawlError("Firecrawl Zeitüberschreitung") from exc
-        if r.status_code == 404 and self._api == "v2":
-            self._api = "v1"  # ältere Self-Hosted-Versionen
+        if r.status_code == 404 and self._api == "v2" and "json" not in r.headers.get("content-type", ""):
+            self._api = "v1"  # ältere Self-Hosted-Versionen kennen die v2-Route nicht
             return await self._post(path, payload, timeout)
         if r.status_code >= 500:
             raise FirecrawlError(f"Firecrawl Fehler {r.status_code}")
@@ -57,6 +57,8 @@ class Firecrawl:
             data = r.json()
         except ValueError as exc:
             raise FirecrawlError("Ungültige Antwort von Firecrawl") from exc
+        if not isinstance(data, dict):
+            raise FirecrawlError("Ungültige Antwort von Firecrawl")
         if not data.get("success", r.is_success):
             raise FirecrawlError(str(data.get("error") or f"HTTP {r.status_code}")[:200])
         return data

@@ -61,7 +61,6 @@ class Settings:
     app_secret: str = field(default_factory=lambda: os.getenv("APP_SECRET", ""))
     allow_private_urls: bool = field(default_factory=lambda: _bool("ALLOW_PRIVATE_URLS", False))
     rate_limit_per_minute: int = field(default_factory=lambda: _int("RATE_LIMIT_PER_MINUTE", 30, 1, 10_000))
-    trust_proxy_headers: bool = field(default_factory=lambda: _bool("TRUST_PROXY_HEADERS", False))
 
     # OCR (Tesseract) – lokal, kein KI-Sprachmodell
     ocr_enabled: bool = field(default_factory=lambda: _bool("OCR_ENABLED", True))

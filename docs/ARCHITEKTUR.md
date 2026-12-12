@@ -27,7 +27,8 @@ flowchart LR
 | `app/extract/price.py` | Preis-Parser für DE/EN/CH-Formate und Währungen |
 | `app/extract/product.py` | Produkt-Extraktion: JSON-LD → Microdata → Meta → Heuristik; Breadcrumbs, ItemList |
 | `app/matching.py` | Produktabgleich (GTIN, Modellnummern, Varianten, Token-Ähnlichkeit), Kategorie-Ableitung |
-| `app/providers/` | I/O: HTTP-Client, Firecrawl, SearXNG, Suche mit Fallback, Smart Fetch mit Cache |
+| `app/providers/` | I/O: HTTP-Clients (intern / öffentlich mit IP-Pinning), Firecrawl, SearXNG, Suche mit Fallback, Smart Fetch mit Cache |
+| `app/extract/schema.py` | Robuste Helfer für schema.org-Daten (JSON-LD, Microdata) |
 | `app/providers/portals.py` | Geizhals/idealo: Suche + Händlerliste (JSON-LD bzw. HTML), Cache 3 h |
 | `app/services/offers.py` | Use-Case „Wo gibt’s das?“ |
 | `app/services/alternatives.py` | Use-Case „Alternativen“ |
@@ -45,7 +46,8 @@ flowchart LR
    `match_score` wählen (GTIN nicht strikt, da Portale teils abweichende Varianten-EANs führen) →
    Händlerliste der Produktseite übernehmen. Alle Quellen laufen über `merge_streams` zusammen;
    Dubletten werden per normalisiertem Shopnamen (`shop_key`) entfernt, die erste Quelle gewinnt.
-7. **Statistik:** Min/Max/Median/Ø/Spanne über lieferbare Shop-Angebote (ohne Preisportal-„ab“-Preise).
+7. **Statistik:** Min/Max/Median/Ø/Spanne über lieferbare Shop-Angebote (ohne Preisportal-„ab“-Preise),
+   jeweils inkl. Versand, sofern der Shop die Versandkosten angibt.
 
 ## Ablauf „Alternativen“
 

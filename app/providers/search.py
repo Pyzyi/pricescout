@@ -56,7 +56,7 @@ async def web_search(query: str, limit: int, provider: str | None = None) -> lis
                 break
         except (SearchError, FirecrawlError) as exc:
             errors.append(f"{p}: {exc}")
-            log.warning("Suche über %s fehlgeschlagen: %s", p, exc)
+            log.warning("Suche über %s fehlgeschlagen: %s", p, type(exc).__name__)
     if not results and errors:
         raise SearchError("; ".join(errors))
     await db.cache_set(key, results, min(settings.cache_ttl_seconds, 3 * 3600))

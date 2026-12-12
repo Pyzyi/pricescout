@@ -185,7 +185,6 @@ async def find_alternatives(ident: Identity, limit: int, excluded: set[str], pri
         if len(results) >= limit * 3:
             break
 
-    await asyncio.sleep(0)
     summary = price_summary(results, ident.price)
     summary["category"] = keywords
     yield {"type": "summary", "summary": summary}

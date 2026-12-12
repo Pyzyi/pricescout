@@ -8,18 +8,16 @@ Reihenfolge (absteigendes Vertrauen):
 """
 from __future__ import annotations
 
-import json
 import re
-from collections.abc import Iterable
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-import orjson
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
 
 from ..models import Product
-from .price import find_all_prices, normalize_currency, normalize_number, parse_price
+from .price import find_all_prices, machine_number, normalize_currency, normalize_number, parse_price
+from .schema import availability_of, clean_gtin, first, image_of, loads_lenient, text_of, types_of, walk
 
 _OLD_PRICE_HINT = re.compile(
     r"(old|strike|uvp|rrp|was|before|regular|crossed|original|compare|list-?price|msrp|"
@@ -27,86 +25,6 @@ _OLD_PRICE_HINT = re.compile(
     re.I,
 )
 _PRICE_HINT = re.compile(r"price|preis|prijs|prix|amount|betrag|cost", re.I)
-_GTIN_RE = re.compile(r"^\d{8}$|^\d{12,14}$")
-
-
-# ----------------------------------------------------------------- Hilfsfunktionen
-def _types(obj: dict) -> set[str]:
-    t = obj.get("@type", [])
-    if isinstance(t, str):
-        t = [t]
-    return {str(x).split("/")[-1].lower() for x in t if x}
-
-
-def _first(v: Any) -> Any:
-    if isinstance(v, list):
-        return v[0] if v else None
-    return v
-
-
-def _text(v: Any) -> str:
-    v = _first(v)
-    if v is None:
-        return ""
-    if isinstance(v, dict):
-        return str(v.get("name") or v.get("@id") or "").strip()
-    return re.sub(r"\s+", " ", str(v)).strip()
-
-
-def _image(v: Any) -> str:
-    v = _first(v)
-    if isinstance(v, dict):
-        v = v.get("url") or v.get("contentUrl") or v.get("@id")
-    return str(v or "").strip()
-
-
-def _availability(v: Any) -> str:
-    s = _text(v).lower()
-    if not s:
-        return "unknown"
-    if "instock" in s or "limitedavailability" in s or "onlineonly" in s or "instoreonly" in s:
-        return "in_stock"
-    if "outofstock" in s or "soldout" in s or "discontinued" in s:
-        return "out_of_stock"
-    if "preorder" in s or "presale" in s or "backorder" in s:
-        return "preorder"
-    return "unknown"
-
-
-def _clean_gtin(v: Any) -> str:
-    s = re.sub(r"\D", "", _text(v))
-    return s if _GTIN_RE.match(s) else ""
-
-
-def _loads_lenient(raw: str) -> Any:
-    raw = raw.strip()
-    if not raw:
-        return None
-    try:
-        return orjson.loads(raw)
-    except orjson.JSONDecodeError:
-        pass
-    # Häufige Fehler in Shops: Kommentare, Steuerzeichen, Komma am Ende
-    cleaned = re.sub(r"/\*.*?\*/", "", raw, flags=re.S)
-    cleaned = re.sub(r",\s*([}\]])", r"\1", cleaned)
-    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", cleaned)
-    try:
-        return json.loads(cleaned, strict=False)
-    except (json.JSONDecodeError, ValueError):
-        return None
-
-
-def _walk(obj: Any) -> Iterable[dict]:
-    stack = [obj]
-    seen = 0
-    while stack and seen < 5000:
-        cur = stack.pop()
-        seen += 1
-        if isinstance(cur, dict):
-            yield cur
-            stack.extend(v for v in cur.values() if isinstance(v, (dict, list)))
-        elif isinstance(cur, list):
-            stack.extend(cur)
 
 
 # ------------------------------------------------------------------------ JSON-LD
@@ -116,24 +34,24 @@ def _offer_prices(offers: Any) -> list[dict]:
     for o in offers if isinstance(offers, list) else [offers]:
         if not isinstance(o, dict):
             continue
-        types = _types(o)
-        cur = normalize_currency(_text(o.get("priceCurrency")))
-        avail = _availability(o.get("availability"))
+        types = types_of(o)
+        cur = normalize_currency(text_of(o.get("priceCurrency")))
+        avail = availability_of(o.get("availability"))
         if "aggregateoffer" in types:
-            low = normalize_number(_text(o.get("lowPrice")))
-            high = normalize_number(_text(o.get("highPrice")))
-            price = normalize_number(_text(o.get("price"))) or low
+            low = machine_number(first(o.get("lowPrice")))
+            high = machine_number(first(o.get("highPrice")))
+            price = machine_number(first(o.get("price"))) or low
             out.append({"price": price, "currency": cur, "availability": avail, "low": low, "high": high})
             if o.get("offers"):
                 out.extend(_offer_prices(o["offers"]))
             continue
-        price = normalize_number(_text(o.get("price")))
+        price = machine_number(first(o.get("price")))
         if price is None:
             spec = o.get("priceSpecification")
             for sp in spec if isinstance(spec, list) else [spec]:
-                if isinstance(sp, dict) and "unitprice" not in _text(sp.get("priceType")).lower():
-                    price = normalize_number(_text(sp.get("price")))
-                    cur = cur or normalize_currency(_text(sp.get("priceCurrency")))
+                if isinstance(sp, dict) and "unitprice" not in text_of(sp.get("priceType")).lower():
+                    price = machine_number(first(sp.get("price")))
+                    cur = cur or normalize_currency(text_of(sp.get("priceCurrency")))
                     if price is not None:
                         break
         shipping = None
@@ -143,8 +61,8 @@ def _offer_prices(offers: Any) -> list[dict]:
         if isinstance(ship, dict):
             rate = ship.get("shippingRate")
             if isinstance(rate, dict):
-                shipping = normalize_number(_text(rate.get("value")))
-                if shipping is None and _text(rate.get("value")) in {"0", "0.0", "0.00"}:
+                shipping = machine_number(first(rate.get("value")))
+                if shipping is None and text_of(rate.get("value")) in {"0", "0.0", "0.00"}:
                     shipping = 0.0
         if price is not None:
             out.append({"price": price, "currency": cur, "availability": avail,
@@ -160,23 +78,23 @@ def _product_from_jsonld(node: dict, url: str) -> Product | None:
         for var in node["hasVariant"] if isinstance(node["hasVariant"], list) else [node["hasVariant"]]:
             if isinstance(var, dict) and var.get("offers"):
                 prices.extend(_offer_prices(var["offers"]))
-    name = _text(node.get("name"))
+    name = text_of(node.get("name"))
     if not name and not prices:
         return None
     p = Product(url=url, name=name, source="jsonld")
-    p.brand = _text(node.get("brand")) or _text(node.get("manufacturer"))
-    p.image = _image(node.get("image"))
-    p.gtin = next((g for g in (_clean_gtin(node.get(k)) for k in
+    p.brand = text_of(node.get("brand")) or text_of(node.get("manufacturer"))
+    p.image = image_of(node.get("image"))
+    p.gtin = next((g for g in (clean_gtin(node.get(k)) for k in
                    ("gtin13", "gtin", "gtin14", "gtin12", "gtin8", "ean", "isbn")) if g), "")
-    p.mpn = _text(node.get("mpn"))
-    p.sku = _text(node.get("sku"))
-    p.category = _text(node.get("category"))
+    p.mpn = text_of(node.get("mpn"))
+    p.sku = text_of(node.get("sku"))
+    p.category = text_of(node.get("category"))
     rating = node.get("aggregateRating")
     if isinstance(rating, dict):
-        p.rating = normalize_number(_text(rating.get("ratingValue")))
+        p.rating = machine_number(first(rating.get("ratingValue")))
         try:
-            p.rating_count = int(float(_text(rating.get("reviewCount") or rating.get("ratingCount")) or 0)) or None
-        except ValueError:
+            p.rating_count = int(float(text_of(rating.get("reviewCount") or rating.get("ratingCount")) or 0)) or None
+        except (ValueError, OverflowError):
             p.rating_count = None
     if prices:
         avail_first = sorted(prices, key=lambda x: (x["availability"] == "out_of_stock", x["price"] or 1e12))
@@ -196,8 +114,8 @@ def _product_from_jsonld(node: dict, url: str) -> Product | None:
 def _crumb_name(e: dict) -> str:
     item = e.get("item")
     if isinstance(item, dict) and item.get("name"):
-        return _text(item["name"])
-    return _text(e.get("name"))
+        return text_of(item["name"])
+    return text_of(e.get("name"))
 
 
 def _extract_jsonld(tree: HTMLParser, url: str) -> tuple[list[Product], list[str], list[dict]]:
@@ -205,11 +123,11 @@ def _extract_jsonld(tree: HTMLParser, url: str) -> tuple[list[Product], list[str
     breadcrumbs: list[str] = []
     items: list[dict] = []
     for script in tree.css('script[type="application/ld+json"]'):
-        data = _loads_lenient(script.text(deep=True) or "")
+        data = loads_lenient(script.text(deep=True) or "")
         if data is None:
             continue
-        for node in _walk(data):
-            types = _types(node)
+        for node in walk(data):
+            types = types_of(node)
             if types & {"product", "productgroup", "individualproduct", "productmodel"}:
                 prod = _product_from_jsonld(node, url)
                 if prod:
@@ -218,7 +136,7 @@ def _extract_jsonld(tree: HTMLParser, url: str) -> tuple[list[Product], list[str
                 elems = node.get("itemListElement") or []
                 elems = sorted(
                     [e for e in elems if isinstance(e, dict)],
-                    key=lambda e: int(normalize_number(_text(e.get("position"))) or 0),
+                    key=lambda e: int(machine_number(first(e.get("position"))) or 0),
                 )
                 breadcrumbs = [b for b in (_crumb_name(e) for e in elems) if b]
             elif "itemlist" in types:
@@ -226,8 +144,8 @@ def _extract_jsonld(tree: HTMLParser, url: str) -> tuple[list[Product], list[str
                     if not isinstance(e, dict):
                         continue
                     item = e.get("item") if isinstance(e.get("item"), dict) else e
-                    link = _text(item.get("url") or e.get("url"))
-                    name = _text(item.get("name") or e.get("name"))
+                    link = text_of(item.get("url") or e.get("url"))
+                    name = text_of(item.get("name") or e.get("name"))
                     if link and name:
                         entry = {"url": urljoin(url, link), "name": name}
                         if item.get("offers"):
@@ -235,7 +153,7 @@ def _extract_jsonld(tree: HTMLParser, url: str) -> tuple[list[Product], list[str
                             if pr:
                                 entry["price"] = pr[0]["price"]
                                 entry["currency"] = pr[0]["currency"]
-                        img = _image(item.get("image"))
+                        img = image_of(item.get("image"))
                         if img:
                             entry["image"] = urljoin(url, img)
                         items.append(entry)
@@ -258,9 +176,11 @@ def _extract_microdata(tree: HTMLParser, url: str) -> Product | None:
     if price_node is None:
         return None
     raw = _attr_or_text(price_node)
-    value, cur = parse_price(raw)
-    if value is None:
-        value = normalize_number(raw)
+    if price_node.attributes.get("content"):
+        value, cur = machine_number(raw), ""
+    else:
+        value, cur = parse_price(raw)
+        value = value if value is not None else normalize_number(raw)
     cur_node = root.css_first('[itemprop="priceCurrency"]')
     if cur_node is not None:
         cur = normalize_currency(_attr_or_text(cur_node), cur)
@@ -274,10 +194,10 @@ def _extract_microdata(tree: HTMLParser, url: str) -> Product | None:
         n = root.css_first(f'[itemprop="{attr}"]')
         if n is not None and not getattr(p, key):
             val = _attr_or_text(n)
-            setattr(p, key, _clean_gtin(val) if key == "gtin" else val)
+            setattr(p, key, clean_gtin(val) if key == "gtin" else val)
     avail = root.css_first('[itemprop="availability"]')
     if avail is not None:
-        p.availability = _availability(avail.attributes.get("href") or _attr_or_text(avail))
+        p.availability = availability_of(avail.attributes.get("href") or _attr_or_text(avail))
     img = root.css_first('[itemprop="image"]')
     if img is not None:
         p.image = img.attributes.get("src") or img.attributes.get("content") or img.attributes.get("href") or ""
@@ -299,12 +219,13 @@ def _from_meta(meta: dict[str, str], url: str) -> Product | None:
     raw = meta.get("product:price:amount") or meta.get("og:price:amount") or meta.get("twitter:data1")
     if not raw:
         return None
-    value, cur = parse_price(raw)
-    value = value or normalize_number(raw)
+    value, cur = machine_number(raw), ""
+    if value is None:
+        value, cur = parse_price(raw)
     if value is None:
         return None
     cur = normalize_currency(meta.get("product:price:currency") or meta.get("og:price:currency"), cur)
-    gtin = _clean_gtin(meta.get("product:ean") or meta.get("product:gtin"))
+    gtin = clean_gtin(meta.get("product:ean") or meta.get("product:gtin"))
     return Product(url=url, price=value, currency=cur, source="meta", confidence=0.8,
                    brand=meta.get("product:brand", ""), gtin=gtin)
 
@@ -408,13 +329,3 @@ def _merge(base: Product | None, new: Product) -> Product:
         if not getattr(base, field_name) and getattr(new, field_name):
             setattr(base, field_name, getattr(new, field_name))
     return base
-
-
-def page_text(html: str, limit: int = 4000) -> str:
-    """Sichtbarer Text einer Seite (für OCR-/LLM-freie Suchbegriffe)."""
-    tree = HTMLParser(html or "")
-    for tag in tree.css("script, style, noscript, svg, nav, footer, header"):
-        tag.decompose()
-    body = tree.body
-    txt = body.text(separator=" ", strip=True) if body else ""
-    return re.sub(r"\s+", " ", txt)[:limit]

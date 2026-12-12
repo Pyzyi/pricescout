@@ -13,7 +13,8 @@ CURRENCY_SYMBOLS = {
     "¥": "JPY", "jpy": "JPY",
 }
 
-_NUM = r"(?:\d{1,3}(?:[.,\s  '’]\d{3})+|\d+)(?:[.,]\d{1,2})?(?:,-|,–|\.-)?"
+# Begrenzte Wiederholungen + Lookarounds: lineare Laufzeit auch bei langen Ziffernfolgen
+_NUM = r"(?<![\d.,])(?:\d{1,3}(?:[.,\s  '’]\d{3}){1,3}|\d{1,8})(?:[.,]\d{1,2})?(?![\d])(?:,-|,–|\.-)?"
 _CUR = r"(€|EUR|Euro|\$|USD|US\$|£|GBP|CHF|Fr\.|SFr|zł|PLN|Kč|CZK|SEK|DKK|NOK)"
 
 PRICE_RE = re.compile(
@@ -56,6 +57,24 @@ def normalize_number(raw: str) -> float | None:
     return round(value, 2)
 
 
+def machine_number(raw) -> float | None:
+    """Zahl aus maschinenlesbaren Quellen (schema.org, Meta-Tags, JSON): Punkt ist dort
+    immer Dezimaltrenner. Nur echte Ziffernfolgen werden so gelesen, alles andere geht
+    an normalize_number."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        value = float(raw)
+    else:
+        s = str(raw or "").strip()
+        if not re.fullmatch(r"\d{1,9}(?:\.\d+)?(?:[eE][+-]?\d{1,4})?", s):
+            return normalize_number(s)
+        value = float(s)
+    if not (0 < value <= 10_000_000):
+        return None
+    return round(value, 2)
+
+
 def normalize_currency(raw: str | None, default: str = "") -> str:
     if not raw:
         return default
@@ -69,6 +88,7 @@ def parse_price(text: str, default_currency: str = "") -> tuple[float | None, st
     """Findet den ersten Preis mit Währungsangabe in einem Text."""
     if not text:
         return None, ""
+    text = text[:500]  # Preisangaben sind kurz; schützt vor Riesen-Attributen
     m = PRICE_RE.search(text)
     if m:
         cur_raw = m.group(1) or m.group(4)

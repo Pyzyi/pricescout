@@ -81,3 +81,39 @@ def test_itemlist_related():
 def test_broken_html_does_not_crash():
     p = extract_product("<html><script type='application/ld+json'>{broken,,}</script>", "https://x.test/")
     assert p.price is None
+
+
+def test_price_regex_is_linear():
+    """Lange Ziffernfolgen dürfen den Parser nicht ausbremsen (ReDoS)."""
+    import time
+
+    from app.extract.price import find_all_prices
+    t = time.perf_counter()
+    parse_price("1" * 50_000)
+    find_all_prices(("9" * 5000 + " € ") * 20)
+    parse_price("€ " + "1.000" * 10_000)
+    assert time.perf_counter() - t < 0.5
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("12.99", 12.99), ("0.299", 0.3), ("12.990", 12.99), (1299, 1299.0), (19.9, 19.9),
+    ("1.299,00", 1299.0), ("", None), (True, None), ("1e999", None),
+])
+def test_machine_number(raw, expected):
+    from app.extract.price import machine_number
+    assert machine_number(raw) == expected
+
+
+def test_hostile_jsonld_does_not_crash():
+    html = """<script type="application/ld+json">{"@type": 1, "name": "x"}</script>
+    <script type="application/ld+json">{"@type":"Product","name":"Y","offers":{"price":"5.00","priceCurrency":"EUR"},
+    "aggregateRating":{"ratingValue":"4.5","reviewCount":"1e999"}}</script>"""
+    p = extract_product(html, "https://shop.test/p")
+    assert p.name == "Y" and p.price == 5.0 and p.rating_count is None
+
+
+def test_latin1_page_is_decoded():
+    from app.providers.fetch import _decode_html
+    raw = '<meta charset="iso-8859-1"><h1>Kopfhörer</h1>'.encode("latin-1")
+    assert "Kopfhörer" in _decode_html(raw, None)
+    assert "Kopfhörer" in _decode_html("Kopfhörer".encode(), None)

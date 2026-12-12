@@ -19,14 +19,15 @@ AGGREGATOR_DOMAINS = {
     "pricespy.co.uk", "google.com", "shopping.google.com", "kelkoo.de", "ladenzeile.de",
 }
 
-_semaphore: asyncio.Semaphore | None = None
+_global_semaphore: asyncio.Semaphore | None = None
 
 
-def semaphore() -> asyncio.Semaphore:
-    global _semaphore
-    if _semaphore is None:
-        _semaphore = asyncio.Semaphore(settings.max_concurrency)
-    return _semaphore
+def global_semaphore() -> asyncio.Semaphore:
+    """Obergrenze über alle gleichzeitigen Suchen (schont NAS und Zielseiten)."""
+    global _global_semaphore
+    if _global_semaphore is None:
+        _global_semaphore = asyncio.Semaphore(settings.max_concurrency * 2)
+    return _global_semaphore
 
 
 def is_aggregator(url: str) -> bool:
@@ -35,11 +36,14 @@ def is_aggregator(url: str) -> bool:
 
 
 async def as_completed_limited(items: Iterable[T], worker: Callable[[T], Awaitable]) -> AsyncIterator:
-    """Führt worker parallel (global begrenzt) aus und liefert Ergebnisse in Fertig-Reihenfolge."""
-    sem = semaphore()
+    """Führt worker parallel aus und liefert Ergebnisse in Fertig-Reihenfolge.
+    Begrenzung je Suche (MAX_CONCURRENCY) und zusätzlich global, damit eine einzelne
+    langsame Suche andere nicht vollständig blockiert."""
+    local = asyncio.Semaphore(settings.max_concurrency)
+    shared = global_semaphore()
 
     async def run(item: T):
-        async with sem:
+        async with local, shared:
             try:
                 return item, await worker(item), None
             except Exception as exc:  # einzelne Fehler dürfen die Suche nicht abbrechen
@@ -65,7 +69,8 @@ async def merge_streams(*gens: AsyncIterator[dict]) -> AsyncIterator[dict]:
             async for item in gen:
                 await queue.put(item)
         except Exception as exc:  # noqa: BLE001 – ein Teil-Stream darf die Suche nicht abbrechen
-            await queue.put({"type": "progress", "stage": "warn", "message": f"Teilsuche fehlgeschlagen: {exc}"[:200]})
+            await queue.put({"type": "progress", "stage": "warn",
+                             "message": f"Teilsuche fehlgeschlagen ({type(exc).__name__})"})
         finally:
             await queue.put(done)
 
@@ -100,17 +105,22 @@ def offer_payload(p: Product, **extra) -> dict:
     return d
 
 
+def cost(o: dict) -> float:
+    """Vergleichspreis: Preis inkl. Versand, sofern die Versandkosten bekannt sind."""
+    return o["total"] if o.get("total") is not None else o["price"]
+
+
 def price_summary(offers: list[dict], reference: float | None = None) -> dict:
-    """Statistik über Shop-Angebote (ohne Preisvergleichsportale)."""
+    """Statistik über Shop-Angebote (ohne Preisvergleichsportale), Basis: cost()."""
     shop = [o for o in offers if not o.get("aggregator") and o.get("price") is not None and not o.get("uncertain")]
     if not shop:
         shop = [o for o in offers if o.get("price") is not None]
     if not shop:
         return {"count": 0}
     in_stock = [o for o in shop if o.get("availability") != "out_of_stock"] or shop
-    prices = sorted(o["price"] for o in in_stock)
-    cheapest = min(in_stock, key=lambda o: o["price"])
-    priciest = max(in_stock, key=lambda o: o["price"])
+    prices = sorted(cost(o) for o in in_stock)
+    cheapest = min(in_stock, key=cost)
+    priciest = max(in_stock, key=cost)
     out = {
         "count": len(shop),
         "min": prices[0],
@@ -120,8 +130,8 @@ def price_summary(offers: list[dict], reference: float | None = None) -> dict:
         "spread": round(prices[-1] - prices[0], 2),
         "spread_pct": round((prices[-1] - prices[0]) / prices[-1] * 100, 1) if prices[-1] else 0,
         "currency": cheapest.get("currency") or settings.currency,
-        "cheapest": {"shop": cheapest.get("shop"), "url": cheapest.get("url"), "price": cheapest["price"]},
-        "priciest": {"shop": priciest.get("shop"), "url": priciest.get("url"), "price": priciest["price"]},
+        "cheapest": {"shop": cheapest.get("shop"), "url": cheapest.get("url"), "price": cost(cheapest)},
+        "priciest": {"shop": priciest.get("shop"), "url": priciest.get("url"), "price": cost(priciest)},
     }
     if reference:
         out["reference"] = reference

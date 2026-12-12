@@ -1,9 +1,8 @@
 # ===========================================================================
 #  PriceScout für ZimaOS / CasaOS
 #
-#  1. "DEIN-GITHUB-NAME" unten durch den eigenen GitHub-Namen ersetzen
-#     (das Image wird per GitHub Actions automatisch gebaut, siehe README).
-#  2. ZimaOS -> App Store -> "+" -> "Benutzerdefinierte App installieren"
+#  Das Image wird per GitHub Actions automatisch gebaut (amd64 + arm64).
+#  1. ZimaOS -> App Store -> "+" -> "Benutzerdefinierte App installieren"
 #     -> "Importieren" -> diese Datei einfügen -> Installieren.
 #  Daten liegen unter /DATA/AppData/pricescout
 # ===========================================================================
@@ -55,7 +54,7 @@ services:
   # ------------------------------------------------------------- PriceScout
   pricescout:
     # Image aus der GitHub Container Registry deines Repos (siehe README -> ZimaOS)
-    image: ghcr.io/DEIN-GITHUB-NAME/pricescout:latest
+    image: ghcr.io/pyzyi/pricescout:latest
     container_name: pricescout
     restart: unless-stopped
     ports:

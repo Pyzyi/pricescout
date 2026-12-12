@@ -1,7 +1,8 @@
 name: Docker Image
 
 # Baut ein Multi-Arch-Image (amd64 + arm64) und veröffentlicht es in der
-# GitHub Container Registry: ghcr.io/<owner>/<repo>:latest
+# GitHub Container Registry (ghcr.io/<owner>/<repo>). Vor dem Veröffentlichen
+# wird das Image gestartet und der Healthcheck geprüft.
 on:
   push:
     branches: [main]
@@ -24,6 +25,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build test image (amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: pricescout:smoke
+          cache-from: type=gha
+      - name: Smoke test
+        run: |
+          docker run -d --name smoke -p 8080:8080 -e FIRECRAWL_URL=off pricescout:smoke
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/ | grep -q PriceScout
+          # Der App-Prozess darf nicht als root laufen
+          test "$(docker exec smoke awk '/^Uid:/{print $2}' /proc/1/status)" != "0"
+          docker logs smoke
+          docker rm -f smoke
       - id: meta
         uses: docker/metadata-action@v5
         with:

@@ -5,6 +5,7 @@ import asyncio
 import base64
 import hmac
 import ipaddress
+import re
 import socket
 import time
 from collections import defaultdict, deque
@@ -26,10 +27,14 @@ class UnsafeURLError(ValueError):
     pass
 
 
+_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
 def clean_url(url: str) -> str:
     """Normalisiert eine URL und entfernt Tracking-Parameter (Datenminimierung)."""
     url = url.strip()
-    if not url.lower().startswith(("http://", "https://")):
+    if not _SCHEME_RE.match(url):
         url = "https://" + url
     parts = urlsplit(url)
     query = "&".join(
@@ -41,17 +46,37 @@ def clean_url(url: str) -> str:
 
 
 def _ip_is_private(ip: str) -> bool:
-    addr = ipaddress.ip_address(ip)
-    return (
-        addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
-        or addr.is_reserved or addr.is_unspecified
-        or (isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None
-            and _ip_is_private(str(addr.ipv4_mapped)))
-    )
+    """True für alles, was nicht global routbar ist (privat, Loopback, Link-Local,
+    CGNAT/Tailscale, Multicast, reserviert) – auch in IPv6 eingebettete IPv4-Adressen."""
+    addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    if isinstance(addr, ipaddress.IPv6Address):
+        embedded = addr.ipv4_mapped or addr.sixtofour
+        if embedded is None and addr in _NAT64:
+            embedded = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+        if embedded is not None:
+            return _ip_is_private(str(embedded))
+    return not addr.is_global or addr.is_multicast
+
+
+async def resolve_public_ip(host: str) -> str:
+    """Löst einen Host auf und gibt eine öffentliche IP zurück. Wirft UnsafeURLError,
+    sobald auch nur eine aufgelöste Adresse intern ist."""
+    host = host.strip("[]").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa")):
+        raise UnsafeURLError("Interne Adressen sind nicht erlaubt.")
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as exc:
+        raise UnsafeURLError("Domain konnte nicht aufgelöst werden.") from exc
+    ips = [info[4][0] for info in infos]
+    if not ips or any(_ip_is_private(ip) for ip in ips):
+        raise UnsafeURLError("Interne Adressen sind nicht erlaubt.")
+    return ips[0]
 
 
 async def assert_public_url(url: str) -> str:
-    """Wirft UnsafeURLError, wenn die URL auf interne Netze zeigt (SSRF-Schutz)."""
+    """Wirft UnsafeURLError, wenn die URL auf interne Netze zeigt (SSRF-Schutz).
+    Die eigentliche Verbindung wird zusätzlich in providers/http.py geprüft."""
     url = clean_url(url)
     parts = urlsplit(url)
     if parts.scheme not in {"http", "https"}:
@@ -61,17 +86,8 @@ async def assert_public_url(url: str) -> str:
         raise UnsafeURLError("Ungültige URL.")
     if parts.username or parts.password:
         raise UnsafeURLError("URLs mit Zugangsdaten sind nicht erlaubt.")
-    if settings.allow_private_urls:
-        return url
-    if host in {"localhost"} or host.endswith((".local", ".internal", ".lan", ".home.arpa")):
-        raise UnsafeURLError("Interne Adressen sind nicht erlaubt.")
-    try:
-        infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise UnsafeURLError("Domain konnte nicht aufgelöst werden.") from exc
-    for info in infos:
-        if _ip_is_private(info[4][0]):
-            raise UnsafeURLError("Interne Adressen sind nicht erlaubt.")
+    if not settings.allow_private_urls:
+        await resolve_public_ip(host)
     return url
 
 
@@ -93,20 +109,31 @@ class RateLimiter:
         if len(q) >= self.per_minute:
             return False
         q.append(now)
-        if len(self.hits) > 10_000:  # Speicher begrenzen
-            self.hits.clear()
+        if len(self.hits) > 10_000:  # Speicher begrenzen: nur abgelaufene Einträge entfernen
+            for k in [k for k, v in self.hits.items() if not v or now - v[-1] > 60]:
+                del self.hits[k]
         return True
 
 
 limiter = RateLimiter(settings.rate_limit_per_minute)
+# Bilder: eine Ergebnisseite lädt bis zu ~40 Vorschaubilder über den Proxy
+image_limiter = RateLimiter(max(settings.rate_limit_per_minute * 10, 120))
 
 
 def client_id(request: Request) -> str:
-    if settings.trust_proxy_headers:
-        fwd = request.headers.get("x-forwarded-for")
-        if fwd:
-            return fwd.split(",")[0].strip()
+    # Hinter einem Reverse-Proxy setzt uvicorn (--proxy-headers, FORWARDED_ALLOW_IPS)
+    # request.client bereits auf die echte Client-IP; X-Forwarded-For selbst ist fälschbar.
     return request.client.host if request.client else "unknown"
+
+
+def _cross_site(request: Request) -> bool:
+    """Erkennt Cross-Site-Anfragen aus Browsern (CSRF-Schutz ohne Token)."""
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return True
+    origin = request.headers.get("origin")
+    if origin and origin != "null":
+        return urlsplit(origin).netloc.lower() != (request.headers.get("host") or "").lower()
+    return origin == "null"
 
 
 # -------------------------------------------------------------------- Middleware
@@ -129,9 +156,12 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                     headers={"WWW-Authenticate": 'Basic realm="PriceScout", charset="UTF-8"'},
                 )
 
-        if path.startswith("/api/search") or path.startswith("/api/identify"):
-            if not limiter.allow(client_id(request)):
-                return JSONResponse({"detail": "Zu viele Anfragen – bitte kurz warten."}, status_code=429)
+        if path.startswith("/api/") and request.method not in {"GET", "HEAD", "OPTIONS"} and _cross_site(request):
+            return JSONResponse({"detail": "Anfrage von fremder Seite abgelehnt."}, status_code=403)
+
+        rl = limiter if path == "/api/search" else image_limiter if path == "/api/img" else None
+        if rl is not None and not rl.allow(client_id(request)):
+            return JSONResponse({"detail": "Zu viele Anfragen – bitte kurz warten."}, status_code=429)
 
         response = await call_next(request)
         h = response.headers
@@ -155,3 +185,35 @@ def _check_basic(header: str) -> bool:
         return False
     _, _, password = decoded.partition(":")
     return hmac.compare_digest(password.encode(), settings.app_password.encode())
+
+
+class BodySizeLimitMiddleware:
+    """Begrenzt Request-Bodys *bevor* sie geparst bzw. auf die Platte gespoolt werden."""
+
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in {"GET", "HEAD", "OPTIONS"}:
+            return await self.app(scope, receive, send)
+        headers = dict(scope.get("headers") or [])
+        length = headers.get(b"content-length")
+        if length is not None and (not length.isdigit() or int(length) > self.max_bytes):
+            return await _too_large(scope, receive, send)
+        seen = 0
+
+        async def limited_receive():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > self.max_bytes:  # z. B. chunked ohne Content-Length
+                    return {"type": "http.disconnect"}
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+async def _too_large(scope, receive, send):
+    await JSONResponse({"detail": "Anfrage zu groß."}, status_code=413)(scope, receive, send)

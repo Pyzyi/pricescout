@@ -11,6 +11,7 @@ den Einstellungen abschalten.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -21,8 +22,8 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from ..config import settings
 from ..db import db
-from ..extract.price import normalize_number, parse_price
-from ..extract.product import _availability, _clean_gtin, _loads_lenient, _text, _types, _walk
+from ..extract.price import machine_number, normalize_number, parse_price
+from ..extract.schema import availability_of, clean_gtin, loads_lenient, text_of, types_of, walk
 from ..models import Product
 from .fetch import FetchError, fetch_html
 
@@ -136,47 +137,47 @@ def parse_geizhals_product(html: str, url: str) -> PortalProduct:
     # Händlerangebote aus schema.org (Product bzw. ProductGroup.hasVariant)
     variant = None
     for script in tree.css('script[type="application/ld+json"]'):
-        data = _loads_lenient(script.text(deep=True) or "")
+        data = loads_lenient(script.text(deep=True) or "")
         if data is None:
             continue
-        candidates = [n for n in _walk(data) if "product" in _types(n) and n.get("offers")]
+        candidates = [n for n in walk(data) if "product" in types_of(n) and n.get("offers")]
         for n in candidates:
-            if _text(n.get("url")).split("?")[0] == url.split("?")[0]:
+            if text_of(n.get("url")).split("?")[0] == url.split("?")[0]:
                 variant = n
                 break
         if variant is None and candidates:
             variant = candidates[0]
-        group = next((n for n in _walk(data) if "productgroup" in _types(n)), None)
+        group = next((n for n in walk(data) if "productgroup" in types_of(n)), None)
         if group is not None:
-            pp.brand = _text(group.get("brand"))
+            pp.brand = text_of(group.get("brand"))
     if variant is None:
         return pp
 
-    pp.name = pp.name or _text(variant.get("name"))
-    pp.brand = pp.brand or _text(variant.get("brand"))
-    pp.gtin = _clean_gtin(variant.get("gtin13") or variant.get("gtin"))
-    pp.mpn = _text(variant.get("mpn"))
+    pp.name = pp.name or text_of(variant.get("name"))
+    pp.brand = pp.brand or text_of(variant.get("brand"))
+    pp.gtin = clean_gtin(variant.get("gtin13") or variant.get("gtin"))
+    pp.mpn = text_of(variant.get("mpn"))
     img = variant.get("image")
-    pp.image = _text(img[0] if isinstance(img, list) and img else img)
+    pp.image = text_of(img[0] if isinstance(img, list) and img else img)
     offers = variant.get("offers") or {}
     raw = offers.get("offers") if isinstance(offers, dict) else offers
     for o in raw if isinstance(raw, list) else [raw]:
         if not isinstance(o, dict):
             continue
-        price = normalize_number(_text(o.get("price")))
+        price = machine_number(o.get("price"))
         seller = o.get("seller") or {}
-        shop = _text(seller.get("name") if isinstance(seller, dict) else seller)
+        shop = text_of(seller.get("name") if isinstance(seller, dict) else seller)
         if price is None or not shop:
             continue
         p = Product(
-            url=urljoin(url, _text(o.get("url")) or url), name=pp.name, brand=pp.brand,
-            price=price, currency=_text(o.get("priceCurrency")) or "EUR",
-            availability=_availability(o.get("availability")), gtin=pp.gtin, mpn=pp.mpn,
+            url=urljoin(url, text_of(o.get("url")) or url), name=pp.name, brand=pp.brand,
+            price=price, currency=text_of(o.get("priceCurrency")) or "EUR",
+            availability=availability_of(o.get("availability")), gtin=pp.gtin, mpn=pp.mpn,
             image=pp.image, shop=shop, shipping=shipping.get(shop), source="geizhals", confidence=0.9,
         )
         rating = seller.get("aggregateRating") if isinstance(seller, dict) else None
         if isinstance(rating, dict):
-            p.rating = normalize_number(_text(rating.get("ratingValue")))
+            p.rating = machine_number(rating.get("ratingValue"))
         pp.offers.append(p)
     return pp
 
@@ -237,18 +238,18 @@ def parse_idealo_product(html: str, url: str) -> PortalProduct:
     tree = HTMLParser(html)
     pp = PortalProduct(url=url)
     for script in tree.css('script[type="application/ld+json"]'):
-        data = _loads_lenient(script.text(deep=True) or "")
+        data = loads_lenient(script.text(deep=True) or "")
         if data is None:
             continue
-        for n in _walk(data):
-            types = _types(n)
+        for n in walk(data):
+            types = types_of(n)
             if "productgroup" in types:
-                pp.brand = pp.brand or _text(n.get("brand"))
-            if "product" in types and _text(n.get("url")).split("?")[0] == url.split("?")[0]:
-                pp.name = _text(n.get("name")) or pp.name
-                pp.gtin = _clean_gtin(n.get("gtin13") or n.get("gtin") or n.get("sku"))
+                pp.brand = pp.brand or text_of(n.get("brand"))
+            if "product" in types and text_of(n.get("url")).split("?")[0] == url.split("?")[0]:
+                pp.name = text_of(n.get("name")) or pp.name
+                pp.gtin = clean_gtin(n.get("gtin13") or n.get("gtin") or n.get("sku"))
                 img = n.get("image")
-                pp.image = _text(img[0] if isinstance(img, list) and img else img)
+                pp.image = text_of(img[0] if isinstance(img, list) and img else img)
     if not pp.name:
         h1 = tree.css_first("h1")
         pp.name = h1.text(strip=True) if h1 else ""
@@ -260,7 +261,7 @@ def parse_idealo_product(html: str, url: str) -> PortalProduct:
             info = json.loads(raw) if raw else {}
             shop = info.get("shop_name") or ""
             prods = info.get("products") or [{}]
-            price = normalize_number(str(prods[0].get("price", "")))
+            price = machine_number(prods[0].get("price"))
             title = prods[0].get("name") or ""
         except (ValueError, AttributeError, IndexError):
             info = {}
@@ -331,7 +332,7 @@ async def portal_search(portal: str, query: str, use_firecrawl: bool = True) -> 
     if cached is not None:
         return [PortalHit(**h) for h in cached]
     html, final = await fetch_html(url, use_firecrawl, require=cfg["search_ok"])
-    hits = cfg["parse_search"](html, final)
+    hits = await asyncio.to_thread(cfg["parse_search"], html, final)
     await db.cache_set(key, [h.as_dict() for h in hits], min(settings.cache_ttl_seconds, PORTAL_CACHE_TTL))
     return hits
 
@@ -344,7 +345,7 @@ async def portal_product(portal: str, url: str, use_firecrawl: bool = True) -> P
         offers = [Product(**o) for o in cached.pop("offers")]
         return PortalProduct(offers=offers, **cached)
     html, final = await fetch_html(url, use_firecrawl, require=cfg["product_ok"])
-    pp = cfg["parse_product"](html, final)
+    pp = await asyncio.to_thread(cfg["parse_product"], html, final)
     data = {k: v for k, v in pp.__dict__.items() if k != "offers"}
     data["offers"] = [o.__dict__ for o in pp.offers]
     await db.cache_set(key, data, min(settings.cache_ttl_seconds, PORTAL_CACHE_TTL))

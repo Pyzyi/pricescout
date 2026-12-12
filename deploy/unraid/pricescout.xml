@@ -8,7 +8,7 @@
 -->
 <Container version="2">
   <Name>PriceScout</Name>
-  <Repository>ghcr.io/DEIN-GITHUB-NAME/pricescout:latest</Repository>
+  <Repository>ghcr.io/pyzyi/pricescout:latest</Repository>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
   <Overview>Selbst gehostete Preis- und Alternativensuche. Link, Produktname, EAN oder Foto eingeben - PriceScout findet die günstigsten Shops oder Alternativen. Lokal mit SearXNG und Firecrawl, ohne KI-Pflicht.</Overview>

@@ -7,7 +7,13 @@ license = { text = "MIT" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+filterwarnings = [
+  "error::DeprecationWarning:app.*",
+  # Starlette empfiehlt für den TestClient künftig httpx2; App und respx-Mocks nutzen httpx.
+  "ignore:Using `httpx` with `starlette.testclient`",
+]
 
 [tool.ruff]
 line-length = 120

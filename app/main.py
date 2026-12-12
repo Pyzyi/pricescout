@@ -10,7 +10,7 @@ from pathlib import Path
 
 import orjson
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import ORJSONResponse, Response, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
@@ -24,12 +24,15 @@ from .providers.fetch import FetchError, safe_get_bytes
 from .providers.firecrawl import firecrawl
 from .providers.http import close_client
 from .providers.searxng import searxng_health
-from .security import SecurityMiddleware, UnsafeURLError, assert_public_url
+from .security import BodySizeLimitMiddleware, SecurityMiddleware, UnsafeURLError, assert_public_url
 from .services.alternatives import find_alternatives
 from .services.offers import find_offers
 
 logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("pricescout")
+# httpx/httpcore protokollieren auf INFO jede Anfrage-URL – inklusive Suchbegriffen.
+for _noisy in ("httpx", "httpcore", "hpack"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 STATIC_DIR = Path(__file__).parent / "static"
 SEARCH_TIMEOUT = 120
@@ -55,9 +58,11 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="PriceScout", version=__version__, lifespan=lifespan,
-              default_response_class=ORJSONResponse, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
+              docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(SecurityMiddleware)
+# Upload-Limit + Formularfelder; greift vor dem Multipart-Parser
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_upload_mb * 1024 * 1024 + 64 * 1024)
 
 
 # ------------------------------------------------------------------ System
@@ -107,6 +112,14 @@ async def _stream(mode: str, text: str | None, image: bytes | None, price_mode: 
         ident = await identify(text=text, image=image, use_firecrawl=use_fc, allow_llm=use_llm)
     except (IdentifyError, UnsafeURLError) as exc:
         yield _sse({"type": "error", "message": str(exc)})
+        yield _sse({"type": "done"})
+        return
+    except Exception as exc:
+        # Nur der Fehlertyp: Meldungen können URLs/Suchbegriffe enthalten (Traceback nur bei DEBUG)
+        log.error("Eingabe konnte nicht analysiert werden: %s", type(exc).__name__,
+                  exc_info=log.isEnabledFor(logging.DEBUG))
+        yield _sse({"type": "error", "message": "Die Eingabe konnte nicht analysiert werden."})
+        yield _sse({"type": "done"})
         return
     yield _sse({"type": "identity", "identity": ident.to_dict()})
 
@@ -123,9 +136,9 @@ async def _stream(mode: str, text: str | None, image: bytes | None, price_mode: 
                 yield _sse(event)
     except TimeoutError:
         yield _sse({"type": "error", "message": "Zeitlimit erreicht – Teilergebnisse werden angezeigt."})
-    except Exception as exc:  # noqa: BLE001
-        log.warning("Suche fehlgeschlagen: %s", type(exc).__name__)
-        yield _sse({"type": "error", "message": f"Suche fehlgeschlagen: {exc}"[:300]})
+    except Exception as exc:
+        log.error("Suche fehlgeschlagen: %s", type(exc).__name__, exc_info=log.isEnabledFor(logging.DEBUG))
+        yield _sse({"type": "error", "message": "Bei der Suche ist ein interner Fehler aufgetreten."})
     finally:
         await gen.aclose()
 

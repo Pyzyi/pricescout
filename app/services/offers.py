@@ -79,8 +79,9 @@ async def _portal_stream(portal: str, ident: Identity, use_firecrawl: bool) -> A
         hits = await portal_search(portal, query, use_firecrawl)
         if not hits and ident.gtin and query != ident.gtin:
             hits = await portal_search(portal, ident.gtin, use_firecrawl)
-    except Exception as exc:  # noqa: BLE001
-        yield {"type": "progress", "stage": "portal", "message": f"{label} nicht erreichbar ({exc})"[:160]}
+    except Exception as exc:  # noqa: BLE001 – Portal ist optional
+        log.info("%s-Suche fehlgeschlagen: %s", label, type(exc).__name__)
+        yield {"type": "progress", "stage": "portal", "message": f"{label} nicht erreichbar"}
         return
     hit, score = best_portal_hit(ident, hits)
     if hit is None:
@@ -88,8 +89,9 @@ async def _portal_stream(portal: str, ident: Identity, use_firecrawl: bool) -> A
         return
     try:
         pp = await portal_product(portal, hit.url, use_firecrawl)
-    except Exception as exc:  # noqa: BLE001
-        yield {"type": "progress", "stage": "portal", "message": f"{label}: Produktseite nicht lesbar ({exc})"[:160]}
+    except Exception as exc:  # noqa: BLE001 – Portal ist optional
+        log.info("%s-Produktseite fehlgeschlagen: %s", label, type(exc).__name__)
+        yield {"type": "progress", "stage": "portal", "message": f"{label}: Produktseite nicht lesbar"}
         return
     # Identität mit Portaldaten anreichern (Name bei reiner EAN-Suche, Bild, MPN)
     changed = False

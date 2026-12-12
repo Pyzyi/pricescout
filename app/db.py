@@ -42,7 +42,6 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "llm_enabled": False,
     "openrouter_model": "google/gemini-2.5-flash-lite",
     "max_results": None,          # None -> ENV-Standard
-    "search_provider": None,      # None -> ENV-Standard
     "use_firecrawl": True,
     "exclude_domains": "",
     "portal_geizhals": True,      # Preisportale direkt auswerten
@@ -88,11 +87,10 @@ class Database:
                 secret = f.read_text().strip()
             else:
                 secret = secrets.token_urlsafe(48)
-                f.write_text(secret)
-                try:
-                    os.chmod(f, 0o600)
-                except OSError:
-                    pass
+                # Datei direkt mit 0600 anlegen (kein Zeitfenster mit lesbaren Rechten)
+                fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w") as fh:
+                    fh.write(secret)
         return base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest())
 
     def _exec(self, sql: str, params: tuple = ()) -> list[tuple]:

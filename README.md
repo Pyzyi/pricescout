@@ -57,7 +57,7 @@ wenn du den KI-Fallback ausdrücklich aktivierst.
 ## Schnellstart
 
 ```bash
-git clone <dieses-repo> pricescout && cd pricescout
+git clone https://github.com/Pyzyi/pricescout.git && cd pricescout
 cp .env.example .env            # optional anpassen
 docker compose up -d            # kompletter Stack inkl. Firecrawl
 # oder sparsam ohne Firecrawl:
@@ -76,15 +76,11 @@ Beim ersten Start legt PriceScout automatisch eine passende SearXNG-Konfiguratio
 
 ### ZimaOS / CasaOS
 
-ZimaOS kann Compose-Dateien importieren, aber keine Images bauen. Deshalb:
+ZimaOS kann Compose-Dateien importieren, aber keine Images bauen. Das fertige Multi-Arch-Image
+(amd64 + arm64) wird per GitHub Actions nach `ghcr.io/pyzyi/pricescout:latest` veröffentlicht.
 
-1. Dieses Repository auf GitHub pushen: Der Workflow **„Docker Image“** baut automatisch ein
-   Multi-Arch-Image (amd64 + arm64) nach `ghcr.io/<dein-name>/pricescout:latest`.
-   Unter *GitHub → Packages → pricescout → Package settings* die Sichtbarkeit auf **Public** stellen
-   (oder ZimaOS mit GHCR anmelden).
-2. In [`deploy/zimaos/docker-compose.yml`](deploy/zimaos/docker-compose.yml) den Platzhalter
-   `DEIN-GITHUB-NAME` ersetzen.
-3. ZimaOS → **App Store** → **＋** → **Benutzerdefinierte App installieren** → **Importieren**
+1. Inhalt von [`deploy/zimaos/docker-compose.yml`](deploy/zimaos/docker-compose.yml) kopieren.
+2. ZimaOS → **App Store** → **＋** → **Benutzerdefinierte App installieren** → **Importieren**
    → Inhalt einfügen → **Installieren**.
 
 Daten liegen unter `/DATA/AppData/pricescout`.
@@ -94,7 +90,7 @@ Daten liegen unter `/DATA/AppData/pricescout`.
 - **Empfohlen:** Plugin *Docker Compose Manager* → neuer Stack → Inhalt von `docker-compose.yml`
   einfügen und in der `.env` setzen:
   `APPDATA=/mnt/user/appdata/pricescout`, `PUID=99`, `PGID=100`,
-  `PRICESCOUT_IMAGE=ghcr.io/<dein-name>/pricescout:latest`.
+  `PRICESCOUT_IMAGE=ghcr.io/pyzyi/pricescout:latest`.
 - **Nur die App:** Template [`deploy/unraid/pricescout.xml`](deploy/unraid/pricescout.xml) nach
   `/boot/config/plugins/dockerMan/templates-user/` kopieren (setzt eine vorhandene SearXNG-Instanz voraus).
 
