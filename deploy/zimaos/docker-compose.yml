@@ -1,0 +1,208 @@
+# ===========================================================================
+#  PriceScout für ZimaOS / CasaOS
+#
+#  1. "DEIN-GITHUB-NAME" unten durch den eigenen GitHub-Namen ersetzen
+#     (das Image wird per GitHub Actions automatisch gebaut, siehe README).
+#  2. ZimaOS -> App Store -> "+" -> "Benutzerdefinierte App installieren"
+#     -> "Importieren" -> diese Datei einfügen -> Installieren.
+#  Daten liegen unter /DATA/AppData/pricescout
+# ===========================================================================
+name: pricescout
+
+x-casaos:
+  architectures: [amd64, arm64]
+  main: pricescout
+  author: PriceScout
+  developer: PriceScout
+  category: Utilities
+  port_map: "8080"
+  scheme: http
+  index: /
+  title:
+    en_us: PriceScout
+    de_de: PriceScout
+  tagline:
+    en_us: Self-hosted price comparison & alternatives finder
+    de_de: Selbst gehosteter Preisvergleich & Alternativensuche
+  description:
+    en_us: Enter a link, product name, EAN or photo. PriceScout finds the cheapest and most expensive shops or suggests alternatives - fully local with Firecrawl and SearXNG, no AI required.
+    de_de: Link, Produktname, EAN oder Foto eingeben. PriceScout findet die günstigsten und teuersten Shops oder schlägt Alternativen vor - komplett lokal mit Firecrawl und SearXNG, ohne KI-Pflicht.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+x-firecrawl-env: &firecrawl-env
+  REDIS_URL: redis://firecrawl-redis:6379
+  REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
+  PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: postgres
+  POSTGRES_DB: postgres
+  POSTGRES_HOST: firecrawl-postgres
+  POSTGRES_PORT: 5432
+  USE_DB_AUTHENTICATION: "false"
+  NUM_WORKERS_PER_QUEUE: 4
+  CRAWL_CONCURRENT_REQUESTS: 6
+  MAX_CONCURRENT_JOBS: 6
+  BROWSER_POOL_SIZE: 3
+  SEARXNG_ENDPOINT: http://searxng:8080
+  LOGGING_LEVEL: warn
+
+services:
+  # ------------------------------------------------------------- PriceScout
+  pricescout:
+    # Image aus der GitHub Container Registry deines Repos (siehe README -> ZimaOS)
+    image: ghcr.io/DEIN-GITHUB-NAME/pricescout:latest
+    container_name: pricescout
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: Europe/Berlin
+      PUID: 1000
+      PGID: 1000
+      FIRECRAWL_URL: http://firecrawl-api:3002
+      SEARXNG_URL: http://searxng:8080
+      SEARCH_PROVIDER: searxng
+      SEARCH_LANGUAGE: de
+      SEARCH_COUNTRY: de
+      DEFAULT_CURRENCY: EUR
+      MAX_CONCURRENCY: 6
+      MAX_RESULTS: 12
+      CACHE_TTL_SECONDS: 21600
+      APP_PASSWORD: ""
+      APP_SECRET: ""
+      LOG_LEVEL: INFO
+    volumes:
+      - /DATA/AppData/pricescout:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
+    mem_limit: 512m
+    networks: [frontend, backend]
+    logging: *logging
+    x-casaos:
+      envs:
+        - container: APP_PASSWORD
+          description: { en_us: "Optional password (HTTP Basic Auth)", de_de: "Optionales Passwort (HTTP Basic Auth)" }
+        - container: PUID
+          description: { en_us: "User ID for /data", de_de: "Benutzer-ID für /data" }
+      ports:
+        - container: "8080"
+          description: { en_us: "Web UI", de_de: "Weboberfläche" }
+      volumes:
+        - container: /data
+          description: { en_us: "Settings, cache, optional history", de_de: "Einstellungen, Cache, optionaler Verlauf" }
+
+  # ---------------------------------------------------------------- SearXNG
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: pricescout-searxng
+    restart: unless-stopped
+    depends_on:
+      pricescout:
+        condition: service_healthy   # PriceScout legt settings.yml beim 1. Start an
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - /DATA/AppData/pricescout/searxng:/etc/searxng
+    mem_limit: 512m
+    networks: [backend]
+    logging: *logging
+
+  # -------------------------------------------------------- Firecrawl (lokal)
+  firecrawl-api:
+    image: ghcr.io/firecrawl/firecrawl:latest
+    container_name: pricescout-firecrawl
+    restart: unless-stopped
+    command: node dist/src/harness.js --start-docker
+    environment:
+      <<: *firecrawl-env
+      HOST: "0.0.0.0"
+      PORT: 3002
+      WORKER_PORT: 3005
+      NUQ_RABBITMQ_URL: amqp://firecrawl-rabbitmq:5672
+      ENV: local
+    depends_on:
+      firecrawl-redis:
+        condition: service_started
+      firecrawl-playwright:
+        condition: service_started
+      firecrawl-rabbitmq:
+        condition: service_healthy
+      firecrawl-postgres:
+        condition: service_healthy
+    ulimits:
+      nofile: { soft: 65535, hard: 65535 }
+    mem_limit: 3g
+    networks: [backend]
+    logging: *logging
+
+  firecrawl-playwright:
+    image: ghcr.io/firecrawl/playwright-service:latest
+    container_name: pricescout-playwright
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      BLOCK_MEDIA: "true"
+      MAX_CONCURRENT_PAGES: 6
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp/.cache:noexec,nosuid,size=512m
+    mem_limit: 2g
+    networks: [backend]
+    logging: *logging
+
+  firecrawl-redis:
+    image: docker.io/library/redis:7-alpine
+    container_name: pricescout-redis
+    restart: unless-stopped
+    command: redis-server --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+    mem_limit: 300m
+    networks: [backend]
+    logging: *logging
+
+  firecrawl-rabbitmq:
+    image: docker.io/library/rabbitmq:3-alpine
+    container_name: pricescout-rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    mem_limit: 400m
+    networks: [backend]
+    logging: *logging
+
+  firecrawl-postgres:
+    image: ghcr.io/firecrawl/nuq-postgres:latest
+    container_name: pricescout-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    mem_limit: 512m
+    networks: [backend]
+    logging: *logging
+
+networks:
+  frontend:
+  backend:

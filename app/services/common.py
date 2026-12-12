@@ -1,0 +1,92 @@
+"""Gemeinsame Bausteine der Such-Services."""
+from __future__ import annotations
+
+import asyncio
+import statistics
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from typing import TypeVar
+
+from ..config import settings
+from ..models import Product
+from ..providers.search import domain_of
+
+T = TypeVar("T")
+
+AGGREGATOR_DOMAINS = {
+    "idealo.de", "idealo.at", "geizhals.de", "geizhals.at", "geizhals.eu", "guenstiger.de",
+    "billiger.de", "preis.de", "check24.de", "preisvergleich.de", "toppreise.ch", "pricerunner.com",
+    "pricespy.co.uk", "google.com", "shopping.google.com", "kelkoo.de", "ladenzeile.de",
+}
+
+_semaphore: asyncio.Semaphore | None = None
+
+
+def semaphore() -> asyncio.Semaphore:
+    global _semaphore
+    if _semaphore is None:
+        _semaphore = asyncio.Semaphore(settings.max_concurrency)
+    return _semaphore
+
+
+def is_aggregator(url: str) -> bool:
+    d = domain_of(url)
+    return any(d == a or d.endswith("." + a) for a in AGGREGATOR_DOMAINS)
+
+
+async def as_completed_limited(items: Iterable[T], worker: Callable[[T], Awaitable]) -> AsyncIterator:
+    """Führt worker parallel (global begrenzt) aus und liefert Ergebnisse in Fertig-Reihenfolge."""
+    sem = semaphore()
+
+    async def run(item: T):
+        async with sem:
+            try:
+                return item, await worker(item), None
+            except Exception as exc:  # einzelne Fehler dürfen die Suche nicht abbrechen
+                return item, None, exc
+
+    tasks = [asyncio.create_task(run(i)) for i in items]
+    try:
+        for fut in asyncio.as_completed(tasks):
+            yield await fut
+    finally:
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+
+
+def offer_payload(p: Product, **extra) -> dict:
+    d = p.to_dict()
+    d["domain"] = domain_of(p.url)
+    d["aggregator"] = is_aggregator(p.url)
+    d["total"] = round(p.price + p.shipping, 2) if p.price is not None and p.shipping else p.price
+    d.update(extra)
+    return d
+
+
+def price_summary(offers: list[dict], reference: float | None = None) -> dict:
+    """Statistik über Shop-Angebote (ohne Preisvergleichsportale)."""
+    shop = [o for o in offers if not o.get("aggregator") and o.get("price") is not None and not o.get("uncertain")]
+    if not shop:
+        shop = [o for o in offers if o.get("price") is not None]
+    if not shop:
+        return {"count": 0}
+    in_stock = [o for o in shop if o.get("availability") != "out_of_stock"] or shop
+    prices = sorted(o["price"] for o in in_stock)
+    cheapest = min(in_stock, key=lambda o: o["price"])
+    priciest = max(in_stock, key=lambda o: o["price"])
+    out = {
+        "count": len(shop),
+        "min": prices[0],
+        "max": prices[-1],
+        "median": round(statistics.median(prices), 2),
+        "avg": round(statistics.fmean(prices), 2),
+        "spread": round(prices[-1] - prices[0], 2),
+        "spread_pct": round((prices[-1] - prices[0]) / prices[-1] * 100, 1) if prices[-1] else 0,
+        "currency": cheapest.get("currency") or settings.currency,
+        "cheapest": {"shop": cheapest.get("shop"), "url": cheapest.get("url"), "price": cheapest["price"]},
+        "priciest": {"shop": priciest.get("shop"), "url": priciest.get("url"), "price": priciest["price"]},
+    }
+    if reference:
+        out["reference"] = reference
+        out["saving"] = round(reference - prices[0], 2)
+    return out

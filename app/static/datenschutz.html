@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Datenschutz – PriceScout</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a href="/" class="logo"><img src="/favicon.svg" width="26" height="26" alt=""><span>PriceScout</span></a>
+      <nav class="nav-links"><a href="/">← Zurück zur Suche</a></nav>
+    </div>
+  </header>
+  <main class="wrap prose">
+    <h1>Datenschutzhinweise</h1>
+    <p>PriceScout ist eine selbst gehostete Anwendung. Verantwortlicher im Sinne der DSGVO ist
+      <strong>der Betreiber dieser Instanz</strong> (also die Person bzw. Organisation, die PriceScout auf
+      ihrem Server installiert hat). Die folgenden Angaben beschreiben, wie die Software mit Daten umgeht.</p>
+
+    <h2>1. Grundsätze</h2>
+    <ul>
+      <li><strong>Keine Cookies, kein Tracking, keine Analyse-Tools.</strong> Es werden keine Ressourcen von
+        Drittanbietern (Fonts, CDNs, Skripte) geladen.</li>
+      <li><strong>Keine Benutzerkonten.</strong> Es werden keine Namen, E-Mail-Adressen oder IP-Adressen gespeichert.</li>
+      <li><strong>Privacy by Default</strong> (Art. 25 DSGVO): Der Suchverlauf ist ab Werk deaktiviert.</li>
+      <li>Produktbilder aus Shops werden über den Server geladen (Bild-Proxy), sodass dein Browser
+        keine direkte Verbindung zu Shops aufbaut.</li>
+    </ul>
+
+    <h2>2. Welche Daten werden verarbeitet?</h2>
+    <table>
+      <tr><th>Daten</th><th>Zweck</th><th>Speicherung</th></tr>
+      <tr><td>Suchbegriff / Link</td><td>Durchführung der Suche</td><td>Nur im Arbeitsspeicher; im Verlauf nur, wenn aktiviert (automatische Löschung nach eingestellter Frist, Standard 30 Tage)</td></tr>
+      <tr><td>Hochgeladene Bilder</td><td>Barcode- und Texterkennung</td><td>Ausschließlich im Arbeitsspeicher, nie auf Datenträger. EXIF-/GPS-Daten werden nicht ausgewertet.</td></tr>
+      <tr><td>Abgerufene Shopseiten</td><td>Preisermittlung, Beschleunigung (Cache)</td><td>Lokal, enthält keine personenbezogenen Daten; Ablauf nach Cache-Zeit (Standard 6 h)</td></tr>
+      <tr><td>Einstellungen, ggf. API-Key</td><td>Betrieb</td><td>Lokal, API-Key verschlüsselt (Fernet/AES)</td></tr>
+      <tr><td>IP-Adresse</td><td>Rate-Limit (Missbrauchsschutz)</td><td>Nur flüchtig im Arbeitsspeicher als Hash, max. 60 Sekunden</td></tr>
+    </table>
+
+    <h2>3. Übermittlung an Dritte</h2>
+    <ul>
+      <li><strong>Suchmaschinen:</strong> Suchbegriffe werden über die eigene SearXNG-Instanz anonymisiert an
+        Suchmaschinen weitergeleitet – ohne Cookies und ohne Daten deines Endgeräts; sichtbar ist nur die IP des Servers.</li>
+      <li><strong>Shops:</strong> Shopseiten werden vom Server (direkt oder über die lokale Firecrawl-Instanz) abgerufen.
+        Es werden keine Nutzerdaten übertragen.</li>
+      <li><strong>OpenRouter (optional, standardmäßig aus):</strong> Nur wenn in den Einstellungen aktiviert und ein
+        API-Key hinterlegt ist, werden Produktbilder bzw. Produktnamen an OpenRouter Inc. (USA) übertragen. Dies stellt
+        eine Übermittlung in ein Drittland dar. Aktiviere die Funktion nur, wenn eine Rechtsgrundlage besteht.</li>
+    </ul>
+
+    <h2>4. Deine Rechte</h2>
+    <p>Unter <a href="/#/settings">Einstellungen</a> können jederzeit der Verlauf, der Cache oder
+      <strong>alle Daten</strong> mit einem Klick gelöscht werden (Art. 17 DSGVO). Über die Einstellungen ist zudem
+      jederzeit einsehbar, welche Daten gespeichert sind (Art. 15 DSGVO).</p>
+
+    <h2>5. Hinweis für Betreiber</h2>
+    <p>Wird PriceScout für andere Personen zugänglich gemacht, ergänze diese Seite um Name und Anschrift des
+      Verantwortlichen. Weitere Hinweise stehen in <code>docs/DSGVO.md</code> im Repository.</p>
+  </main>
+</body>
+</html>

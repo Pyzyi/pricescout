@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!--
+  Unraid-Template für den PriceScout-Container (nur App).
+  Empfohlen ist der komplette Stack über das Plugin "Docker Compose Manager"
+  mit docker-compose.yml (inkl. SearXNG + Firecrawl). Dieses Template eignet
+  sich, wenn SearXNG/Firecrawl bereits als eigene Container laufen.
+  Repository unten auf das eigene GHCR-Image anpassen.
+-->
+<Container version="2">
+  <Name>PriceScout</Name>
+  <Repository>ghcr.io/DEIN-GITHUB-NAME/pricescout:latest</Repository>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Overview>Selbst gehostete Preis- und Alternativensuche. Link, Produktname, EAN oder Foto eingeben - PriceScout findet die günstigsten Shops oder Alternativen. Lokal mit SearXNG und Firecrawl, ohne KI-Pflicht.</Overview>
+  <Category>Tools: Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <ExtraParams>--read-only --tmpfs /tmp:size=64m --security-opt no-new-privileges:true</ExtraParams>
+  <Config Name="WebUI Port" Target="8080" Default="8080" Mode="tcp" Type="Port" Display="always" Required="true">8080</Config>
+  <Config Name="AppData" Target="/data" Default="/mnt/user/appdata/pricescout" Mode="rw" Type="Path" Display="always" Required="true">/mnt/user/appdata/pricescout</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Type="Variable" Display="advanced" Required="true">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Type="Variable" Display="advanced" Required="true">100</Config>
+  <Config Name="SearXNG URL" Target="SEARXNG_URL" Default="http://[IP]:8888" Type="Variable" Display="always" Required="true" Description="URL einer SearXNG-Instanz mit aktiviertem JSON-Format"></Config>
+  <Config Name="Firecrawl URL" Target="FIRECRAWL_URL" Default="off" Type="Variable" Display="always" Required="false" Description="z.B. http://[IP]:3002 oder 'off'">off</Config>
+  <Config Name="Passwort (optional)" Target="APP_PASSWORD" Default="" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Max. parallele Abrufe" Target="MAX_CONCURRENCY" Default="6" Type="Variable" Display="advanced" Required="false">6</Config>
+</Container>

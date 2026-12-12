@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="referrer" content="no-referrer">
+  <title>PriceScout – Preise &amp; Alternativen finden</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Zum Inhalt springen</a>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a href="#/" class="logo" aria-label="PriceScout Startseite">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><use href="#icon-logo"/></svg>
+        <span>PriceScout</span>
+        <span class="tag mono">self-hosted</span>
+      </a>
+      <nav class="nav-links" aria-label="Hauptnavigation">
+        <a href="#/" data-route="/">Suche</a>
+        <a href="#/history" data-route="/history">Verlauf</a>
+        <a href="#/settings" data-route="/settings">Einstellungen</a>
+        <a href="/datenschutz.html">Datenschutz</a>
+      </nav>
+      <div class="status mono" id="status" aria-live="polite">
+        <span class="dot" data-svc="firecrawl" title="Firecrawl"></span><span class="lbl">Firecrawl</span>
+        <span class="dot" data-svc="searxng" title="SearXNG"></span><span class="lbl">SearXNG</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <!-- ============================== SUCHE =============================== -->
+    <section data-view="/" class="view">
+      <div class="hero">
+        <p class="eyebrow mono"><span class="br">[</span> 100% lokal · ohne Tracking · ohne KI-Pflicht <span class="br">]</span></p>
+        <h1>Finde den <span class="heat">besten Preis</span>. <br>Oder etwas Besseres.</h1>
+        <p class="sub">Link, Produktname, EAN oder Foto eingeben – PriceScout durchsucht Shops, vergleicht Preise
+          und findet Alternativen. Alles auf deinem eigenen Server.</p>
+      </div>
+
+      <form id="search-form" class="search-card" autocomplete="off">
+        <div class="seg" role="tablist" aria-label="Suchmodus">
+          <button type="button" role="tab" class="seg-btn active" data-mode="offers" aria-selected="true">
+            <svg width="16" height="16" aria-hidden="true"><use href="#icon-tag"/></svg> Wo gibt's das?
+          </button>
+          <button type="button" role="tab" class="seg-btn" data-mode="alternatives" aria-selected="false">
+            <svg width="16" height="16" aria-hidden="true"><use href="#icon-shuffle"/></svg> Alternativen
+          </button>
+        </div>
+
+        <div class="input-row" id="dropzone">
+          <span class="prompt mono" aria-hidden="true">&gt;</span>
+          <label for="q" class="sr-only">Link, Produktname, EAN oder Bild</label>
+          <input id="q" name="query" type="text" spellcheck="false"
+                 placeholder="https://shop.de/produkt …  ·  Sony WH-1000XM5  ·  4006381333931">
+          <div id="image-chip" class="chip" hidden>
+            <img id="image-preview" alt="">
+            <span id="image-name" class="mono"></span>
+            <button type="button" id="image-clear" aria-label="Bild entfernen">×</button>
+          </div>
+          <input id="file" type="file" accept="image/*" capture="environment" hidden>
+          <button type="button" class="icon-btn" id="pick-image" title="Bild hochladen (oder einfügen / ablegen)">
+            <svg width="18" height="18" aria-hidden="true"><use href="#icon-camera"/></svg>
+            <span class="sr-only">Bild hochladen</span>
+          </button>
+          <button type="submit" class="btn-primary" id="submit">
+            <span>Suchen</span><kbd class="mono">↵</kbd>
+          </button>
+        </div>
+
+        <div class="options" id="alt-options" hidden>
+          <div class="chips" role="radiogroup" aria-label="Preisbereich">
+            <span class="opt-label mono">Preis</span>
+            <label><input type="radio" name="price_mode" value="any" checked><span>Egal</span></label>
+            <label><input type="radio" name="price_mode" value="cheaper"><span>Günstiger</span></label>
+            <label><input type="radio" name="price_mode" value="similar"><span>Ähnlich (±30 %)</span></label>
+            <label><input type="radio" name="price_mode" value="premium"><span>Hochwertiger</span></label>
+          </div>
+          <label class="switch"><input type="checkbox" name="other_brands" checked><span class="track"></span>Nur andere Marken</label>
+        </div>
+        <p class="hint mono">Tipp: Bild per Drag &amp; Drop oder <kbd>Strg</kbd>+<kbd>V</kbd> einfügen. Barcodes werden automatisch erkannt.</p>
+      </form>
+
+      <section id="results" class="results" hidden aria-live="polite">
+        <div class="progress" id="progress">
+          <div class="bar"><span id="bar-fill"></span></div>
+          <p class="mono" id="progress-text">Starte …</p>
+        </div>
+
+        <div id="error" class="alert" role="alert" hidden></div>
+
+        <article id="identity" class="identity card" hidden></article>
+
+        <div id="stats" class="stats" hidden></div>
+
+        <div class="toolbar" id="toolbar" hidden>
+          <h2 id="results-title">Angebote</h2>
+          <div class="tools">
+            <label class="switch small"><input type="checkbox" id="show-uncertain"><span class="track"></span>Unsichere Treffer</label>
+            <label class="sr-only" for="sort">Sortierung</label>
+            <select id="sort" class="mono">
+              <option value="price-asc">Preis ↑</option>
+              <option value="price-desc">Preis ↓</option>
+              <option value="match">Relevanz</option>
+            </select>
+            <button type="button" class="btn-ghost" id="export" title="Als CSV exportieren">CSV</button>
+          </div>
+        </div>
+
+        <ol id="offer-list" class="offer-list"></ol>
+        <div id="alt-grid" class="alt-grid"></div>
+        <p id="empty" class="empty mono" hidden>Keine passenden Ergebnisse gefunden.</p>
+      </section>
+
+      <section class="features" id="features">
+        <div class="feature card">
+          <span class="num mono">01</span>
+          <h3>Bestpreis finden</h3>
+          <p>Vergleicht alle gefundenen Shops – günstigster, teuerster und Median auf einen Blick.</p>
+        </div>
+        <div class="feature card">
+          <span class="num mono">02</span>
+          <h3>Alternativen entdecken</h3>
+          <p>Findet vergleichbare Produkte anderer Marken – günstiger, ähnlich oder hochwertiger.</p>
+        </div>
+        <div class="feature card">
+          <span class="num mono">03</span>
+          <h3>Privat by Design</h3>
+          <p>Eigene Suchmaschine (SearXNG), eigener Crawler (Firecrawl). Keine Cookies, kein Tracking.</p>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============================= VERLAUF ============================== -->
+    <section data-view="/history" class="view" hidden>
+      <div class="page-head">
+        <h1>Verlauf</h1>
+        <button class="btn-ghost danger" id="history-clear" type="button">Verlauf löschen</button>
+      </div>
+      <p class="muted" id="history-note"></p>
+      <ul id="history-list" class="history-list"></ul>
+    </section>
+
+    <!-- ========================== EINSTELLUNGEN =========================== -->
+    <section data-view="/settings" class="view" hidden>
+      <div class="page-head"><h1>Einstellungen</h1><span class="mono muted" id="version"></span></div>
+      <form id="settings-form" class="settings">
+        <fieldset class="card">
+          <legend class="mono">Suche</legend>
+          <label class="field">
+            <span>Max. geprüfte Shops pro Suche</span>
+            <input type="number" name="max_results" min="3" max="40">
+            <small>Mehr = vollständiger, aber langsamer.</small>
+          </label>
+          <label class="switch"><input type="checkbox" name="use_firecrawl"><span class="track"></span>
+            Firecrawl für JavaScript-Shops nutzen</label>
+          <label class="field">
+            <span>Ausgeschlossene Domains</span>
+            <input type="text" name="exclude_domains" placeholder="beispiel.de, shop.example">
+            <small>Kommagetrennt – diese Shops werden nie geprüft.</small>
+          </label>
+        </fieldset>
+
+        <fieldset class="card">
+          <legend class="mono">Verlauf &amp; Datenschutz</legend>
+          <label class="switch"><input type="checkbox" name="history_enabled"><span class="track"></span>
+            Suchverlauf lokal speichern (standardmäßig aus)</label>
+          <label class="field">
+            <span>Automatisch löschen nach (Tagen)</span>
+            <input type="number" name="history_retention_days" min="1" max="365">
+          </label>
+          <div class="btn-row">
+            <button type="button" class="btn-ghost" id="cache-clear">Cache leeren</button>
+            <button type="button" class="btn-ghost danger" id="wipe">Alle Daten löschen</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="card">
+          <legend class="mono">Optional: KI-Fallback (OpenRouter)</legend>
+          <p class="muted small">Nur nötig, wenn Fotos <em>ohne</em> Barcode/lesbaren Text erkannt werden sollen
+            oder du zusätzliche KI-Vorschläge für Alternativen möchtest. Alles andere funktioniert komplett ohne KI.</p>
+          <p class="warn small">Hinweis: Bei Nutzung werden Bild bzw. Produktname an OpenRouter (USA) übertragen.</p>
+          <label class="switch"><input type="checkbox" name="llm_enabled"><span class="track"></span>
+            KI-Fallback aktivieren</label>
+          <label class="field">
+            <span>OpenRouter API-Key <span class="mono muted" id="key-state"></span></span>
+            <span class="inline">
+              <input type="password" id="api-key" autocomplete="off" placeholder="sk-or-…">
+              <button type="button" class="btn-ghost" id="key-save">Speichern</button>
+              <button type="button" class="btn-ghost danger" id="key-delete">Entfernen</button>
+            </span>
+            <small>Wird verschlüsselt gespeichert und nie an den Browser zurückgegeben.</small>
+          </label>
+          <label class="field">
+            <span>Modell</span>
+            <input type="text" name="openrouter_model" placeholder="google/gemini-2.5-flash-lite">
+          </label>
+        </fieldset>
+
+        <div class="btn-row end">
+          <span class="mono muted" id="settings-saved" aria-live="polite"></span>
+          <button type="submit" class="btn-primary">Speichern</button>
+        </div>
+      </form>
+
+      <section class="card sysinfo">
+        <h2 class="mono">Systemstatus</h2>
+        <dl id="sysinfo"></dl>
+      </section>
+    </section>
+  </main>
+
+  <footer class="foot wrap mono">
+    <span>PriceScout · Open Source · läuft auf deinem Server</span>
+    <a href="/datenschutz.html">Datenschutz</a>
+  </footer>
+
+  <template id="tpl-offer">
+    <li class="offer">
+      <div class="shop">
+        <span class="avatar mono" aria-hidden="true"></span>
+        <div>
+          <a class="shop-name" target="_blank" rel="noopener noreferrer nofollow"></a>
+          <p class="pname"></p>
+        </div>
+      </div>
+      <div class="badges"></div>
+      <div class="price">
+        <strong class="mono"></strong>
+        <small class="mono ship"></small>
+      </div>
+    </li>
+  </template>
+
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="icon-logo" viewBox="0 0 32 32">
+      <rect x="1" y="1" width="30" height="30" rx="8" fill="#ff5f1f"/>
+      <circle cx="14" cy="14" r="6.5" fill="none" stroke="#0a0a0a" stroke-width="3"/>
+      <path d="M19 19l6 6" stroke="#0a0a0a" stroke-width="3.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-tag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="icon-shuffle" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
+    <symbol id="icon-camera" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  </svg>
+</body>
+</html>

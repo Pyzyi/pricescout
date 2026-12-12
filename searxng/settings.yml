@@ -1,0 +1,52 @@
+# SearXNG-Konfiguration für PriceScout
+# Wird beim ersten Start von PriceScout nach <APPDATA>/searxng/ kopiert
+# (secret_key wird dabei zufällig erzeugt).
+use_default_settings: true
+
+general:
+  instance_name: "PriceScout Search"
+  enable_metrics: false
+
+server:
+  secret_key: "__SEARXNG_SECRET__"
+  limiter: false            # nur intern erreichbar
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "de-DE"
+  formats:
+    - html
+    - json                  # wird von PriceScout benötigt
+
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 10.0
+  pool_connections: 100
+  pool_maxsize: 20
+  enable_http2: true
+
+ui:
+  query_in_title: false
+
+# Nur zuverlässige allgemeine Suchmaschinen aktivieren (schneller, weniger Fehler)
+engines:
+  - name: google
+    disabled: false
+  - name: bing
+    disabled: false
+  - name: duckduckgo
+    disabled: false
+  - name: brave
+    disabled: false
+  - name: startpage
+    disabled: false
+  - name: qwant
+    disabled: true
+  - name: wikipedia
+    disabled: true
+  - name: wikidata
+    disabled: true

@@ -1,1 +1,152 @@
-# pricescout
+# PriceScout
+
+**Selbst gehostete Preis- und Alternativensuche, komplett lokal, ohne Tracking und ohne KI-Pflicht.**
+
+Du gibst einen **Link**, einen **Produktnamen**, eine **EAN** oder ein **Foto** ein, und PriceScout
+
+- **„Wo gibt’s das?“**: findet Shops, die genau dieses Produkt führen, und zeigt
+  **günstigsten**, **teuersten** und **Median**-Preis sowie die mögliche Ersparnis.
+- **„Alternativen“**: schlägt vergleichbare Produkte anderer Marken vor, wahlweise
+  *günstiger*, *ähnlich teuer (±30 %)* oder *hochwertiger*.
+
+Ergebnisse erscheinen **live** (Streaming), sobald ein Shop geprüft ist.
+
+![Startseite](docs/screenshots/home.png)
+
+| Angebote | Alternativen |
+|---|---|
+| ![Angebote](docs/screenshots/offers.png) | ![Alternativen](docs/screenshots/alternatives.png) |
+
+---
+
+## Wie funktioniert das ohne KI?
+
+| Schritt | Verfahren | KI nötig? |
+|---|---|---|
+| Produkt aus Link erkennen | schema.org **JSON-LD**, Microdata, OpenGraph, Heuristik | nein |
+| Produkt aus Foto erkennen | **Barcode-Scan** (EAN/UPC via zxing-cpp), **OCR** (Tesseract) | nein |
+| Shops finden | eigene **SearXNG**-Meta-Suche (oder Firecrawl `/search`) | nein |
+| JavaScript-Shops lesen | eigene **Firecrawl**-Instanz (Headless-Browser) | nein |
+| Gleiches Produkt erkennen | GTIN-Abgleich, Modellnummern, Token-Ähnlichkeit, Varianten-Check (z. B. 128 GB vs. 256 GB) | nein |
+| Alternativen finden | Kategorie aus Breadcrumbs/JSON-LD, Kategorie-Listen (ItemList) | nein |
+| Foto **ohne** Barcode/Text | optional **OpenRouter** (Vision-Modell) | nur dann, Opt-in |
+
+Firecrawl wird ausschließlich über die KI-freien Endpunkte (`/scrape` mit `rawHtml`, `/search`)
+genutzt. Für die Firecrawl-Instanz wird **kein** LLM-Schlüssel benötigt.
+
+Der **OpenRouter-API-Key** ist ein optionales Feld in den Einstellungen und wird nur genutzt,
+wenn du den KI-Fallback ausdrücklich aktivierst.
+
+---
+
+## Schnellstart
+
+```bash
+git clone <dieses-repo> pricescout && cd pricescout
+cp .env.example .env            # optional anpassen
+docker compose up -d            # kompletter Stack inkl. Firecrawl
+# oder sparsam ohne Firecrawl:
+docker compose -f docker-compose.lite.yml up -d
+```
+
+Danach im Browser `http://<server-ip>:8080` öffnen.
+
+| Variante | Container | RAM (ca.) | Wann? |
+|---|---|---|---|
+| `docker-compose.yml` | App, SearXNG, Firecrawl (+ Playwright, Redis, RabbitMQ, Postgres) | 2–4 GB | NAS/Server mit ≥ 8 GB RAM, beste Abdeckung auch bei JS-Shops |
+| `docker-compose.lite.yml` | App, SearXNG | 150–300 MB | Raspberry Pi, kleine NAS |
+
+Beim ersten Start legt PriceScout automatisch eine passende SearXNG-Konfiguration
+(mit zufälligem Secret und aktiviertem JSON-Format) in `APPDATA/searxng/` an.
+
+### ZimaOS / CasaOS
+
+ZimaOS kann Compose-Dateien importieren, aber keine Images bauen. Deshalb:
+
+1. Dieses Repository auf GitHub pushen: Der Workflow **„Docker Image“** baut automatisch ein
+   Multi-Arch-Image (amd64 + arm64) nach `ghcr.io/<dein-name>/pricescout:latest`.
+   Unter *GitHub → Packages → pricescout → Package settings* die Sichtbarkeit auf **Public** stellen
+   (oder ZimaOS mit GHCR anmelden).
+2. In [`deploy/zimaos/docker-compose.yml`](deploy/zimaos/docker-compose.yml) den Platzhalter
+   `DEIN-GITHUB-NAME` ersetzen.
+3. ZimaOS → **App Store** → **＋** → **Benutzerdefinierte App installieren** → **Importieren**
+   → Inhalt einfügen → **Installieren**.
+
+Daten liegen unter `/DATA/AppData/pricescout`.
+
+### Unraid
+
+- **Empfohlen:** Plugin *Docker Compose Manager* → neuer Stack → Inhalt von `docker-compose.yml`
+  einfügen und in der `.env` setzen:
+  `APPDATA=/mnt/user/appdata/pricescout`, `PUID=99`, `PGID=100`,
+  `PRICESCOUT_IMAGE=ghcr.io/<dein-name>/pricescout:latest`.
+- **Nur die App:** Template [`deploy/unraid/pricescout.xml`](deploy/unraid/pricescout.xml) nach
+  `/boot/config/plugins/dockerMan/templates-user/` kopieren (setzt eine vorhandene SearXNG-Instanz voraus).
+
+### Synology, TrueNAS, Portainer, Proxmox-LXC
+
+Funktioniert mit jeder Docker-Compose-Umgebung: `docker-compose.yml` als Stack importieren,
+`APPDATA`, `PUID` und `PGID` passend setzen.
+
+---
+
+## Konfiguration
+
+Alle Optionen sind in [`.env.example`](.env.example) dokumentiert. Die wichtigsten:
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `8080` | Port der Weboberfläche |
+| `APPDATA` | `./data` | Datenverzeichnis |
+| `PUID` / `PGID` | `1000` | Dateibesitzer (Unraid: `99`/`100`) |
+| `APP_PASSWORD` | leer | Optionaler Passwortschutz (HTTP Basic) |
+| `SEARCH_PROVIDER` | `searxng` | `searxng` (schnell) oder `firecrawl` |
+| `MAX_CONCURRENCY` | `6` | parallele Abrufe |
+| `MAX_RESULTS` | `12` | geprüfte Shops pro Suche |
+| `CACHE_TTL_SECONDS` | `21600` | Cache-Dauer für Shopseiten |
+| `WITH_OCR` | `true` | Tesseract ins Image bauen |
+| `FIRECRAWL_URL` | intern | `off` deaktiviert Firecrawl |
+
+In der **Weboberfläche → Einstellungen** lassen sich außerdem Shop-Ausschlüsse, Verlauf,
+Firecrawl-Nutzung und der optionale OpenRouter-Key verwalten.
+
+> **Hinweis zum Netzwerk:** PriceScout ist für den Betrieb im Heimnetz gedacht. Für den Zugriff
+> von außen bitte einen Reverse-Proxy mit HTTPS (z. B. Nginx Proxy Manager, Traefik, Caddy)
+> und `APP_PASSWORD` verwenden. Hinter einem Proxy `FORWARDED_ALLOW_IPS` auf dessen IP setzen.
+
+---
+
+## Performance
+
+- **Smart Fetch:** Erst schneller Direktabruf (~0,3 s), Firecrawl/Headless-Browser nur bei
+  JavaScript-Shops, Bot-Schutz oder fehlendem Preis.
+- **Parallel & Streaming:** Shops werden parallel geprüft (begrenzt über `MAX_CONCURRENCY`),
+  Ergebnisse erscheinen sofort.
+- **Cache:** SQLite (WAL) für Suchergebnisse und Shopseiten; wiederholte Suchen in Millisekunden.
+- **Schlanker Stack:** FastAPI + uvloop + httptools, HTTP/2-Connection-Pool, `selectolax`
+  (Lexbor, C-Parser), `orjson`; Frontend ohne Framework (~16 KB HTML/CSS/JS gzip,
+  Schriften 140 KB, langfristig gecacht).
+- **Circuit Breaker:** Ist Firecrawl nicht erreichbar, wird es 60 s übersprungen, statt jede
+  Anfrage auszubremsen.
+
+---
+
+## Qualität & Datenschutz
+
+- [`docs/ISO25010.md`](docs/ISO25010.md): Umsetzung aller Qualitätsmerkmale nach ISO/IEC 25010:2023
+- [`docs/DSGVO.md`](docs/DSGVO.md): Datenschutzkonzept, TOMs, Hinweise für Betreiber
+- [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md): Aufbau, Datenfluss, Erweiterung
+
+## Entwicklung
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest -q && ruff check app tests
+DATA_DIR=./data FIRECRAWL_URL=off SEARXNG_URL=http://localhost:8888 uvicorn app.main:app --reload
+```
+
+## Lizenz
+
+MIT. Die mitgelieferten Schriften *Geist* / *Geist Mono* stehen unter der SIL Open Font License 1.1
+(`app/static/fonts/OFL-LICENSE.txt`).

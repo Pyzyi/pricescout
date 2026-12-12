@@ -1,0 +1,65 @@
+# ===========================================================================
+#  PriceScout LITE – App + SearXNG, OHNE Firecrawl
+#
+#  Für Raspberry Pi, ältere NAS & Geräte mit wenig RAM (~150-300 MB gesamt).
+#  Shops werden direkt abgerufen; reine JavaScript-Shops liefern hier ggf.
+#  keine Preise. Alles andere funktioniert identisch.
+#
+#  Start:  docker compose -f docker-compose.lite.yml up -d
+# ===========================================================================
+name: pricescout
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  pricescout:
+    image: ${PRICESCOUT_IMAGE:-pricescout:latest}
+    build:
+      context: .
+      args:
+        WITH_OCR: ${WITH_OCR:-true}
+    container_name: pricescout
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      FIRECRAWL_URL: "off"
+      SEARXNG_URL: http://searxng:8080
+      SEARCH_LANGUAGE: ${SEARCH_LANGUAGE:-de}
+      SEARCH_COUNTRY: ${SEARCH_COUNTRY:-de}
+      MAX_CONCURRENCY: ${MAX_CONCURRENCY:-4}
+      MAX_RESULTS: ${MAX_RESULTS:-10}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      APP_SECRET: ${APP_SECRET:-}
+    volumes:
+      - ${APPDATA:-./data}:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
+    mem_limit: 384m
+    logging: *logging
+
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: pricescout-searxng
+    restart: unless-stopped
+    depends_on:
+      pricescout:
+        condition: service_healthy
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ${APPDATA:-./data}/searxng:/etc/searxng
+    mem_limit: 384m
+    logging: *logging

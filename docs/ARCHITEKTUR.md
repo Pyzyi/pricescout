@@ -1,0 +1,58 @@
+# Architektur
+
+```mermaid
+flowchart LR
+    B[Browser<br/>Vanilla JS] -- "POST /api/search (SSE)" --> A[PriceScout<br/>FastAPI]
+    B -- "/api/img (Bild-Proxy)" --> A
+    A -- "JSON-Suche" --> S[SearXNG]
+    S --> E[(Suchmaschinen)]
+    A -- "Direktabruf (schnell)" --> W[(Shops)]
+    A -- "/v2/scrape rawHtml<br/>/v2/search" --> F[Firecrawl API]
+    F --> P[Playwright] --> W
+    F --- R[(Redis)] & Q[(RabbitMQ)] & PG[(Postgres)]
+    F -- "Suche" --> S
+    A --- D[(SQLite<br/>Cache · Settings · Verlauf)]
+    A -. "optional, Opt-in" .-> O[OpenRouter]
+```
+
+## Module
+
+| Pfad | Aufgabe |
+|---|---|
+| `app/main.py` | HTTP-API, SSE-Streaming, Bild-Proxy, Einstellungen, statische Dateien |
+| `app/config.py` | Konfiguration ausschließlich über Umgebungsvariablen |
+| `app/db.py` | SQLite (WAL): Einstellungen, verschlüsselte Secrets, Cache, Verlauf, Housekeeping |
+| `app/security.py` | SSRF-Schutz, URL-Bereinigung, Rate-Limit, Basic Auth, Sicherheits-Header |
+| `app/identify.py` | Eingabe → `Identity`: Link, Text, EAN, Bild (Barcode → OCR → optional KI) |
+| `app/extract/price.py` | Preis-Parser für DE/EN/CH-Formate und Währungen |
+| `app/extract/product.py` | Produkt-Extraktion: JSON-LD → Microdata → Meta → Heuristik; Breadcrumbs, ItemList |
+| `app/matching.py` | Produktabgleich (GTIN, Modellnummern, Varianten, Token-Ähnlichkeit), Kategorie-Ableitung |
+| `app/providers/` | I/O: HTTP-Client, Firecrawl, SearXNG, Suche mit Fallback, Smart Fetch mit Cache |
+| `app/services/offers.py` | Use-Case „Wo gibt’s das?“ |
+| `app/services/alternatives.py` | Use-Case „Alternativen“ |
+| `app/llm.py` | Optionaler OpenRouter-Fallback |
+| `app/static/` | UI (HTML/CSS/JS, lokale Schriften) |
+
+## Ablauf „Wo gibt’s das?“
+
+1. **Identifikation:** Link → Produktseite lesen (GTIN, Marke, MPN, Preis); Bild → Barcode/OCR.
+2. **Abfragen:** GTIN, „Name kaufen“, „Name preis“, ggf. „Marke MPN“, parallel ausgeführt.
+3. **Filter:** keine Nicht-Shops (Video, Foren, Wikis), max. ein Treffer pro Domain, Shop-Ausschlüsse.
+4. **Prüfen:** Seiten parallel abrufen (Cache → direkt → Firecrawl), Produkt extrahieren.
+5. **Abgleich:** `match_score` ≥ 0,6 sicher, 0,45–0,6 unsicher (ausgeblendet), sonst verworfen.
+6. **Statistik:** Min/Max/Median/Ø/Spanne über lieferbare Shop-Angebote (ohne Preisportale).
+
+## Ablauf „Alternativen“
+
+1. Kategorie aus Breadcrumbs/JSON-LD, sonst Produkttitel ohne Marke, Modellnummer und Einheiten.
+2. Suche nach „Kategorie kaufen“, „beste Kategorie <Jahr>“, „Kategorie vergleich“.
+3. Produktseiten **und** Kategorie-Listen (schema.org `ItemList`) auswerten.
+4. Filtern: nicht das Originalprodukt, optional andere Marken, Preisbereich, Duplikate.
+5. Sortierung nach Relevanz (Kategorie-Ähnlichkeit) oder Preis.
+6. Optional: KI-Vorschläge (OpenRouter) als zusätzliche Kandidaten, die dann **regelbasiert**
+   mit echten Shoppreisen verifiziert werden.
+
+## Ereignisse (SSE)
+
+`progress` · `tick` · `identity` · `offer` · `alternative` · `summary` · `error` · `done`.
+Jedes Ereignis ist eine Zeile `data: {json}`.

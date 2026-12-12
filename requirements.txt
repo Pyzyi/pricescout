@@ -1,0 +1,10 @@
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+httpx[http2]==0.29.0
+selectolax==1.0.2
+orjson==3.13.0
+pillow==13.0.0
+zxing-cpp==3.0.0
+pytesseract==0.3.13
+cryptography==51.0.1
+python-multipart==0.0.34
