@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import statistics
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from typing import TypeVar
@@ -52,6 +53,42 @@ async def as_completed_limited(items: Iterable[T], worker: Callable[[T], Awaitab
         for t in tasks:
             if not t.done():
                 t.cancel()
+
+
+async def merge_streams(*gens: AsyncIterator[dict]) -> AsyncIterator[dict]:
+    """Führt mehrere Ereignis-Streams parallel zusammen (Reihenfolge nach Eintreffen)."""
+    queue: asyncio.Queue = asyncio.Queue()
+    done = object()
+
+    async def pump(gen: AsyncIterator[dict]) -> None:
+        try:
+            async for item in gen:
+                await queue.put(item)
+        except Exception as exc:  # noqa: BLE001 – ein Teil-Stream darf die Suche nicht abbrechen
+            await queue.put({"type": "progress", "stage": "warn", "message": f"Teilsuche fehlgeschlagen: {exc}"[:200]})
+        finally:
+            await queue.put(done)
+
+    tasks = [asyncio.create_task(pump(g)) for g in gens]
+    remaining = len(tasks)
+    try:
+        while remaining:
+            item = await queue.get()
+            if item is done:
+                remaining -= 1
+            else:
+                yield item
+    finally:
+        for t in tasks:
+            t.cancel()
+
+
+def shop_key(o: dict) -> str:
+    """Normalisierter Shopname zum Zusammenführen von Duplikaten (Portal vs. Direktabruf)."""
+    s = (o.get("shop") or o.get("domain") or "").lower()
+    s = re.sub(r"^(www\.|m\.)", "", s)
+    s = re.sub(r"\.(de|at|ch|com|eu|net|shop)\b", "", s)
+    return re.sub(r"[^a-z0-9]", "", s)
 
 
 def offer_payload(p: Product, **extra) -> dict:

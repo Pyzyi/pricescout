@@ -28,6 +28,7 @@ flowchart LR
 | `app/extract/product.py` | Produkt-Extraktion: JSON-LD → Microdata → Meta → Heuristik; Breadcrumbs, ItemList |
 | `app/matching.py` | Produktabgleich (GTIN, Modellnummern, Varianten, Token-Ähnlichkeit), Kategorie-Ableitung |
 | `app/providers/` | I/O: HTTP-Client, Firecrawl, SearXNG, Suche mit Fallback, Smart Fetch mit Cache |
+| `app/providers/portals.py` | Geizhals/idealo: Suche + Händlerliste (JSON-LD bzw. HTML), Cache 3 h |
 | `app/services/offers.py` | Use-Case „Wo gibt’s das?“ |
 | `app/services/alternatives.py` | Use-Case „Alternativen“ |
 | `app/llm.py` | Optionaler OpenRouter-Fallback |
@@ -40,13 +41,18 @@ flowchart LR
 3. **Filter:** keine Nicht-Shops (Video, Foren, Wikis), max. ein Treffer pro Domain, Shop-Ausschlüsse.
 4. **Prüfen:** Seiten parallel abrufen (Cache → direkt → Firecrawl), Produkt extrahieren.
 5. **Abgleich:** `match_score` ≥ 0,6 sicher, 0,45–0,6 unsicher (ausgeblendet), sonst verworfen.
-6. **Statistik:** Min/Max/Median/Ø/Spanne über lieferbare Shop-Angebote (ohne Preisportale).
+6. **Preisportale (parallel zu 2–5):** Geizhals/idealo-Suche → passendsten Treffer per
+   `match_score` wählen (GTIN nicht strikt, da Portale teils abweichende Varianten-EANs führen) →
+   Händlerliste der Produktseite übernehmen. Alle Quellen laufen über `merge_streams` zusammen;
+   Dubletten werden per normalisiertem Shopnamen (`shop_key`) entfernt, die erste Quelle gewinnt.
+7. **Statistik:** Min/Max/Median/Ø/Spanne über lieferbare Shop-Angebote (ohne Preisportal-„ab“-Preise).
 
 ## Ablauf „Alternativen“
 
 1. Kategorie aus Breadcrumbs/JSON-LD, sonst Produkttitel ohne Marke, Modellnummer und Einheiten.
 2. Suche nach „Kategorie kaufen“, „beste Kategorie <Jahr>“, „Kategorie vergleich“.
-3. Produktseiten **und** Kategorie-Listen (schema.org `ItemList`) auswerten.
+3. Produktseiten **und** Kategorie-Listen (schema.org `ItemList`) auswerten; zusätzlich Kategorie-Suche
+   auf Geizhals/idealo (Treffer mit „ab“-Preis und Angebotszahl, Zubehör gefiltert).
 4. Filtern: nicht das Originalprodukt, optional andere Marken, Preisbereich, Duplikate.
 5. Sortierung nach Relevanz (Kategorie-Ähnlichkeit) oder Preis.
 6. Optional: KI-Vorschläge (OpenRouter) als zusätzliche Kandidaten, die dann **regelbasiert**

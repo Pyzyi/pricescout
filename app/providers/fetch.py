@@ -95,6 +95,33 @@ def _looks_blocked(html: str) -> bool:
     return any(m in head for m in BLOCK_MARKERS)
 
 
+async def fetch_html(url: str, use_firecrawl: bool = True, require=None) -> tuple[str, str]:
+    """Holt rohes HTML: erst direkt, bei Sperre/fehlendem Inhalt über Firecrawl.
+    `require(html) -> bool` prüft, ob die erwarteten Inhalte enthalten sind."""
+    url = await assert_public_url(url)
+    errors: list[str] = []
+
+    def ok(html: str) -> bool:
+        return require(html) if require is not None else not _looks_blocked(html)
+
+    try:
+        html, final = await direct_fetch(url)
+        if ok(html):
+            return html, final
+        errors.append("direkt: Inhalt blockiert oder unvollständig")
+    except (FetchError, UnsafeURLError) as exc:
+        errors.append(f"direkt: {exc}")
+    if use_firecrawl and firecrawl.available:
+        try:
+            html, final = await firecrawl.scrape(url)
+            if ok(html):
+                return html, final
+            errors.append("firecrawl: Inhalt blockiert oder unvollständig")
+        except FirecrawlError as exc:
+            errors.append(f"firecrawl: {exc}")
+    raise FetchError("; ".join(errors))
+
+
 async def fetch_product(url: str, use_firecrawl: bool = True, strategy: str = "smart") -> Product:
     """Liefert ein extrahiertes Produkt für eine URL (mit Cache)."""
     url = await assert_public_url(url)

@@ -30,6 +30,7 @@
 | Verarbeitung | Daten | Empfänger | Speicherdauer |
 |---|---|---|---|
 | Websuche | Suchbegriff | Suchmaschinen über eigene SearXNG-Instanz (anonymisiert, Server-IP) | keine (Cache ≤ 3 h lokal) |
+| Preisportale (abschaltbar) | Suchbegriff bzw. EAN, Produkt-URL | Geizhals (AT) bzw. idealo (DE), Server-IP, neutraler User-Agent | Cache ≤ 3 h lokal |
 | Shopabruf | URL der Shopseite | jeweiliger Shop (Server-IP, neutraler User-Agent) | Cache ≤ 6 h lokal |
 | Bilderkennung | Bild | lokal (zxing-cpp, Tesseract) | nur Arbeitsspeicher |
 | KI-Fallback (optional) | Bild bzw. Produktname | OpenRouter Inc., USA | gemäß OpenRouter; Anfrage mit `data_collection: deny` |

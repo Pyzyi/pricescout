@@ -45,6 +45,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "search_provider": None,      # None -> ENV-Standard
     "use_firecrawl": True,
     "exclude_domains": "",
+    "portal_geizhals": True,      # Preisportale direkt auswerten
+    "portal_idealo": True,
 }
 
 SECRET_KEYS = {"openrouter_api_key"}

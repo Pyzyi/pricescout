@@ -26,6 +26,7 @@ Ergebnisse erscheinen **live** (Streaming), sobald ein Shop geprüft ist.
 | Produkt aus Link erkennen | schema.org **JSON-LD**, Microdata, OpenGraph, Heuristik | nein |
 | Produkt aus Foto erkennen | **Barcode-Scan** (EAN/UPC via zxing-cpp), **OCR** (Tesseract) | nein |
 | Shops finden | eigene **SearXNG**-Meta-Suche (oder Firecrawl `/search`) | nein |
+| Komplette Händlerlisten | **Geizhals** und **idealo** (schema.org-Daten bzw. HTML-Liste der Produktseite) | nein |
 | JavaScript-Shops lesen | eigene **Firecrawl**-Instanz (Headless-Browser) | nein |
 | Gleiches Produkt erkennen | GTIN-Abgleich, Modellnummern, Token-Ähnlichkeit, Varianten-Check (z. B. 128 GB vs. 256 GB) | nein |
 | Alternativen finden | Kategorie aus Breadcrumbs/JSON-LD, Kategorie-Listen (ItemList) | nein |
@@ -33,6 +34,20 @@ Ergebnisse erscheinen **live** (Streaming), sobald ein Shop geprüft ist.
 
 Firecrawl wird ausschließlich über die KI-freien Endpunkte (`/scrape` mit `rawHtml`, `/search`)
 genutzt. Für die Firecrawl-Instanz wird **kein** LLM-Schlüssel benötigt.
+
+### Preisportale Geizhals & idealo
+
+Im Modus „Wo gibt’s das?“ sucht PriceScout das Produkt parallel zur eigenen Websuche auch auf
+**Geizhals** (`geizhals.de` / `.at` / `.eu`) und **idealo** (`idealo.de` / `.at`) und liest dort die
+komplette Händlerliste inkl. Versandkosten aus. Shops, die mehrfach gefunden werden, erscheinen nur
+einmal; Angebote aus Portalen tragen das Badge „via Geizhals“ bzw. „via idealo“. Im Modus
+„Alternativen“ liefert die Geizhals-/idealo-Suche zusätzliche Kandidaten mit „ab“-Preis
+(Zubehör wie Taschen, Kabel oder Polster wird herausgefiltert).
+
+Pro Suche werden höchstens zwei Seiten je Portal abgerufen; die Ergebnisse werden 3 h lokal
+zwischengespeichert. Beide Portale lassen sich unter *Einstellungen → Suche* einzeln abschalten.
+**Hinweis:** Die Nutzungsbedingungen der Portale können automatisierte Abrufe einschränken. Die
+Funktion ist für die private, nicht-kommerzielle Nutzung gedacht; die Verantwortung liegt beim Betreiber.
 
 Der **OpenRouter-API-Key** ist ein optionales Feld in den Einstellungen und wird nur genutzt,
 wenn du den KI-Fallback ausdrücklich aktivierst.

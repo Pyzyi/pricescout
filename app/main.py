@@ -100,6 +100,7 @@ async def _stream(mode: str, text: str | None, image: bytes | None, price_mode: 
     use_llm = bool(s.get("llm_enabled"))
     raw_excl = (s.get("exclude_domains") or "").split(",")
     excluded = {d.strip().lower().removeprefix("www.") for d in raw_excl if d.strip()}
+    portals = [p for p in ("geizhals", "idealo") if s.get(f"portal_{p}", True)]
 
     yield _sse({"type": "progress", "stage": "identify", "message": "Analysiere Eingabe …"})
     try:
@@ -109,8 +110,9 @@ async def _stream(mode: str, text: str | None, image: bytes | None, price_mode: 
         return
     yield _sse({"type": "identity", "identity": ident.to_dict()})
 
-    gen = (find_offers(ident, limit, excluded, use_fc) if mode == "offers"
-           else find_alternatives(ident, limit, excluded, price_mode, other_brands, use_fc, use_llm))
+    gen = (find_offers(ident, limit, excluded, use_fc, portals) if mode == "offers"
+           else find_alternatives(ident, limit, excluded, price_mode, other_brands, use_fc, use_llm,
+                             portals))
     summary: dict | None = None
     try:
         async with asyncio.timeout(SEARCH_TIMEOUT):
@@ -188,6 +190,8 @@ class SettingsIn(BaseModel):
     max_results: int | None = Field(None, ge=3, le=40)
     use_firecrawl: bool | None = None
     exclude_domains: str | None = Field(None, max_length=2000)
+    portal_geizhals: bool | None = None
+    portal_idealo: bool | None = None
 
 
 class SecretIn(BaseModel):

@@ -307,7 +307,8 @@ function renderOffers(items) {
     if (isMin) badges.append(el("span", { class: "badge ok", text: "GÜNSTIGSTER" }));
     if (isMax) badges.append(el("span", { class: "badge bad", text: "TEUERSTER" }));
     if (o.is_source) badges.append(el("span", { class: "badge heat", text: "DEIN LINK" }));
-    if (o.aggregator) badges.append(el("span", { class: "badge", text: "Preisvergleich" }));
+    if (o.via) badges.append(el("span", { class: "badge via", text: `via ${o.via}`, title: "Händlerdaten aus dem Preisportal" }));
+    else if (o.aggregator) badges.append(el("span", { class: "badge", text: "Preisvergleich" }));
     if (o.uncertain) badges.append(el("span", { class: "badge warn", text: "unsicher" }));
     const av = AVAIL[o.availability];
     if (av) badges.append(el("span", { class: `badge ${av[1]}`, text: av[0] }));
@@ -337,7 +338,8 @@ function renderAlternatives(items) {
       box,
       el("div", { class: "body" },
         el("h3", { text: o.name, title: o.name }),
-        el("span", { class: "shopn mono", text: o.shop || o.domain }),
+        el("span", { class: "shopn mono", text: o.via
+          ? `${o.via}${o.offer_count ? ` · ${o.offer_count} Angebote` : ""} · ab` : (o.shop || o.domain) }),
         el("div", { class: "row" }, el("span", { class: "p", text: money(o.price, o.currency) }), diff))));
   }
   $("#alt-grid").replaceChildren(frag);
@@ -395,6 +397,8 @@ async function loadSettings() {
   form.max_results.value = s.max_results ?? s.defaults.max_results;
   form.use_firecrawl.checked = !!s.use_firecrawl;
   form.exclude_domains.value = s.exclude_domains || "";
+  form.portal_geizhals.checked = s.portal_geizhals !== false;
+  form.portal_idealo.checked = s.portal_idealo !== false;
   form.history_enabled.checked = !!s.history_enabled;
   form.history_retention_days.value = s.history_retention_days;
   form.llm_enabled.checked = !!s.llm_enabled;
@@ -416,6 +420,8 @@ form.addEventListener("submit", async (e) => {
     max_results: Number(form.max_results.value) || null,
     use_firecrawl: form.use_firecrawl.checked,
     exclude_domains: form.exclude_domains.value,
+    portal_geizhals: form.portal_geizhals.checked,
+    portal_idealo: form.portal_idealo.checked,
     history_enabled: form.history_enabled.checked,
     history_retention_days: Number(form.history_retention_days.value) || 30,
     llm_enabled: form.llm_enabled.checked,

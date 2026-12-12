@@ -64,3 +64,68 @@ def shop_page(name: str, price: str, gtin: str = "", brand: str = "Sony") -> str
  {'"gtin13":"' + gtin + '",' if gtin else ''}
  "offers":{{"@type":"Offer","price":"{price}","priceCurrency":"EUR","availability":"https://schema.org/InStock"}}}}
 </script></head><body>""" + ("<p>s</p>" * 400) + "</body></html>"
+
+
+# ------------------------------------------------- Preisportale (synthetisch)
+GH_SEARCH = """<html><body><div class="galleryview">
+<article class="galleryview__item">
+  <a class="galleryview__name-link" href="/sony-wh-1000xm5-schwarz-a2771234.html" title="Sony WH-1000XM5 schwarz">Sony WH-1000XM5</a>
+  <span class="galleryview__mpn">WH1000XM5B.CE7</span>
+  <img src="https://gzhls.test/i/xm5.jpg"><span class="price">€ 269,00</span>
+  <span>42 Angebote</span>
+</article>
+<article class="galleryview__item">
+  <a class="galleryview__name-link" href="/sony-wh-1000xm5-v99.html">Sony WH-1000XM5 (alle Farben)</a>
+  <span class="price">€ 259,00</span>
+</article>
+<article class="galleryview__item">
+  <a class="galleryview__name-link" href="/sony-cka-tasche-a2770001.html" title="Sony Tasche für WH-1000XM5">Tasche</a>
+  <span class="price">€ 19,99</span><span>3 Angebote</span>
+</article>
+<article class="galleryview__item">
+  <a class="galleryview__name-link" href="/bose-qc-ultra-a2600001.html" title="Bose QuietComfort Ultra Headphones">Bose</a>
+  <span class="price">€ 299,00</span><span>30 Angebote</span>
+</article>
+<article class="galleryview__item">
+  <a class="galleryview__name-link" href="/jbl-tour-one-m2-a2600002.html" title="JBL Tour One M2 Kopfhörer">JBL</a>
+  <span class="price">€ 189,00</span><span>25 Angebote</span>
+</article>
+</div></body></html>"""
+
+GH_PRODUCT = """<html><head><script type="application/ld+json">
+{"@context":"https://schema.org","@type":"ProductGroup","name":"Sony WH-1000XM5","brand":{"@type":"Brand","name":"Sony"},
+ "hasVariant":[{"@type":"Product","name":"Sony WH-1000XM5 schwarz","url":"https://geizhals.de/sony-wh-1000xm5-schwarz-a2771234.html",
+  "gtin13":"4548736132610","mpn":"WH1000XM5B.CE7","image":["https://gzhls.test/i/xm5.jpg"],
+  "offers":{"@type":"AggregateOffer","lowPrice":"269.00","offers":[
+   {"@type":"Offer","price":"269.00","priceCurrency":"EUR","url":"/redir/1","availability":"https://schema.org/InStock",
+    "seller":{"@type":"Organization","name":"Elektro Alpha","aggregateRating":{"ratingValue":"4.6"}}},
+   {"@type":"Offer","price":"289.90","priceCurrency":"EUR","url":"/redir/2","availability":"https://schema.org/InStock",
+    "seller":{"@type":"Organization","name":"Technik Beta"}},
+   {"@type":"Offer","price":"279.00","priceCurrency":"EUR","url":"/redir/3",
+    "seller":{"@type":"Organization","name":"shop-b"}}]}}]}
+</script></head><body><h1>Sony WH-1000XM5 schwarz</h1>
+<div class="offer"><span data-merchant-name="Elektro Alpha"></span><span class="gh_extracost">4,99</span></div>
+<div class="offer"><span data-merchant-name="Technik Beta"></span><span class="offer__delivery">versandkostenfrei</span></div>
+</body></html>"""
+
+ID_SEARCH = """<html><body><div class="sr-resultList">
+<div class="sr-resultItem"><div><a href="/preisvergleich/OffersOfProduct/701234_-wh-1000xm5-sony.html">
+  <img data-src="https://idealo.test/xm5.jpg" src="data:image/gif;base64,R0lGOD">
+  <div data-testid="product-summary-title">Sony WH-1000XM5</div></a>
+  <div><span data-testid="detailed-price-info-price">ab 264,00 €</span><span>37 Angebote</span></div></div></div>
+</div></body></html>"""
+
+ID_PRODUCT = """<html><head><script type="application/ld+json">
+{"@context":"https://schema.org","@type":"ProductGroup","brand":"Sony","hasVariant":[{"@type":"Product",
+ "name":"Sony WH-1000XM5","url":"https://www.idealo.de/preisvergleich/OffersOfProduct/701234_-wh-1000xm5-sony.html",
+ "sku":"0027242923232","image":"https://idealo.test/xm5.jpg"}]}
+</script></head><body><ul>
+<li class="productOffers-listItem" data-mtrx-click='{"shop_name":"Gamma Store","products":[{"price":264.0,"name":"Sony WH-1000XM5 Black"}]}'>
+  <a class="productOffers-listItemOfferPrice" href="/relocator/relocate?offerKey=1">264,00 €</a>
+  <div class="productOffers-listItemOfferShippingDetails">268,99 € inkl. Versand</div></li>
+<li class="productOffers-listItem" data-mtrx-click='{"shop_name":"Elektro Alpha","products":[{"price":271.0}]}'>
+  <a class="productOffers-listItemOfferPrice" href="/relocator/relocate?offerKey=2">271,00 €</a></li>
+<li class="productOffers-listItem"><img class="productOffers-listItemOfferShopV2LogoImage" alt="Delta Markt">
+  <a class="productOffers-listItemOfferPrice" href="/relocator/relocate?offerKey=3">299,00 €</a>
+  <div class="productOffers-listItemOfferShippingDetails">299,00 € inkl. Versand</div></li>
+</ul></body></html>"""

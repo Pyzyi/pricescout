@@ -63,10 +63,16 @@ def similarity(a: str, b: str) -> float:
     return round(0.55 * overlap + 0.25 * jacc + 0.20 * seq, 3)
 
 
-def match_score(identity: Identity, product: Product) -> float:
-    """0..1 – wie sicher ist es dasselbe Produkt?"""
+def match_score(identity: Identity, product: Product, strict_gtin: bool = True) -> float:
+    """0..1 – wie sicher ist es dasselbe Produkt?
+
+    strict_gtin=False: abweichende GTIN schließt nicht aus (Portale führen teils
+    andere Länder-EANs für dasselbe Produkt)."""
     if identity.gtin and product.gtin:
-        return 1.0 if identity.gtin.lstrip("0") == product.gtin.lstrip("0") else 0.05
+        if identity.gtin.lstrip("0") == product.gtin.lstrip("0"):
+            return 1.0
+        if strict_gtin:
+            return 0.05
     ref = identity.best_query
     if not ref or not product.name:
         return 0.0

@@ -15,6 +15,7 @@ from ..llm import LLMUnavailable, suggest_alternatives
 from ..matching import category_keywords, match_score, normalize, similarity, tokens
 from ..models import Identity, Product
 from ..providers.fetch import fetch_product
+from ..providers.portals import PORTALS, portal_domains, portal_search
 from ..providers.search import is_excluded, web_search
 from .common import as_completed_limited, is_aggregator, offer_payload, price_summary
 from .offers import collect_urls
@@ -22,6 +23,18 @@ from .offers import collect_urls
 log = logging.getLogger("pricescout.alternatives")
 
 PRICE_MODES = {"any", "cheaper", "similar", "premium"}
+
+# Zubehör taucht in Portal-Suchen oft vor dem eigentlichen Produkt auf
+ACCESSORY_WORDS = {"case", "cover", "tasche", "hülle", "huelle", "etui", "kabel", "adapter", "ersatz",
+                   "ersatzteil", "polster", "ohrpolster", "schutzfolie", "folie", "halterung", "ständer",
+                   "staender", "ladegerät", "ladegeraet", "netzteil", "akku", "zubehör", "zubehoer",
+                   "aufbewahrung", "skin", "sticker", "bumper"}
+
+
+def is_accessory(name: str, keywords: str) -> bool:
+    """True, wenn der Titel nach Zubehör klingt (und Zubehör nicht gesucht ist)."""
+    words = set(tokens(name))
+    return bool(words & ACCESSORY_WORDS) and not (set(tokens(keywords)) & ACCESSORY_WORDS)
 
 
 def price_ok(price: float | None, ref: float | None, mode: str) -> bool:
@@ -47,7 +60,8 @@ def _same_brand(ident: Identity, name: str, brand: str) -> bool:
 
 async def find_alternatives(ident: Identity, limit: int, excluded: set[str], price_mode: str = "any",
                             other_brands: bool = True, use_firecrawl: bool = True,
-                            use_llm: bool = False) -> AsyncIterator[dict]:
+                            use_llm: bool = False, portals: list[str] | None = None) -> AsyncIterator[dict]:
+    portals = [p for p in (portals or []) if p in PORTALS]
     price_mode = price_mode if price_mode in PRICE_MODES else "any"
     keywords = category_keywords(ident)
     if not keywords:
@@ -117,9 +131,33 @@ async def find_alternatives(ident: Identity, limit: int, excluded: set[str], pri
                 if d:
                     yield {"type": "alternative", "item": d}
 
-    # 2) Regelbasierte Suche
+    # 2) Preisportale: Kategorie-Suche liefert viele Produkte mit „ab“-Preis
+    if portals:
+        res = await asyncio.gather(*(portal_search(pt, keywords, use_firecrawl) for pt in portals),
+                                   return_exceptions=True)
+        for pt, hits in zip(portals, res, strict=True):
+            label = PORTALS[pt]["label"]
+            if isinstance(hits, BaseException):
+                yield {"type": "progress", "stage": "portal", "message": f"{label} nicht erreichbar"}
+                continue
+            n = 0
+            for h in hits:
+                if h.price is None or is_accessory(h.name, keywords):
+                    continue
+                cand = Product(url=h.url, name=h.name, price=h.price, currency="EUR", image=h.image,
+                               mpn=h.mpn, shop=label, source=pt, confidence=0.85)
+                rel = max(relevance(cand), 0.3)  # Portal-Suche ist bereits kategoriegefiltert
+                d = accept(cand, rel)
+                if d:
+                    d["via"] = label
+                    d["offer_count"] = h.offer_count
+                    n += 1
+                    yield {"type": "alternative", "item": d}
+            yield {"type": "progress", "stage": "portal", "message": f"{label}: {n} Kandidaten"}
+
+    # 3) Regelbasierte Websuche
     yield {"type": "progress", "stage": "search", "message": "Suche vergleichbare Produkte …"}
-    urls = await collect_urls(queries, limit, excluded, skip={ident.source_url})
+    urls = await collect_urls(queries, limit, excluded | portal_domains(portals), skip={ident.source_url})
     yield {"type": "progress", "stage": "scrape", "message": f"Prüfe {len(urls)} Seiten …", "total": len(urls)}
 
     done = 0

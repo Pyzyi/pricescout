@@ -1,5 +1,10 @@
 """Modus „Wo gibt's das?“ – findet Shops für genau dieses Produkt und
-sortiert nach Preis (günstigster / teuerster / Median)."""
+sortiert nach Preis (günstigster / teuerster / Median).
+
+Quellen (parallel):
+  * Preisportale Geizhals und idealo – komplette Händlerlisten
+  * eigene Websuche (SearXNG/Firecrawl) + direkte Auswertung der Shopseiten
+"""
 from __future__ import annotations
 
 import asyncio
@@ -9,8 +14,9 @@ from collections.abc import AsyncIterator
 from ..matching import match_score
 from ..models import Identity, Product
 from ..providers.fetch import fetch_product
+from ..providers.portals import PORTALS, PortalHit, portal_domains, portal_product, portal_search
 from ..providers.search import domain_of, is_excluded, web_search
-from .common import as_completed_limited, offer_payload, price_summary
+from .common import as_completed_limited, merge_streams, offer_payload, price_summary, shop_key
 
 log = logging.getLogger("pricescout.offers")
 
@@ -53,10 +59,56 @@ async def collect_urls(queries: list[str], limit: int, excluded: set[str], skip:
     return urls[: limit + 4]
 
 
-async def find_offers(ident: Identity, limit: int, excluded: set[str],
-                      use_firecrawl: bool = True) -> AsyncIterator[dict]:
-    offers: list[dict] = []
-    pending: list[Product] = []   # GTIN-Suche ohne Namen: erst bewerten, wenn Name bekannt
+def best_portal_hit(ident: Identity, hits: list[PortalHit]) -> tuple[PortalHit | None, float]:
+    """Wählt den passenden Treffer der Portal-Suche."""
+    if not hits:
+        return None, 0.0
+    if ident.gtin and not ident.name:
+        return hits[0], 0.9  # EAN-Suche: erster Treffer ist das Produkt
+    scored = [(match_score(ident, Product(url=h.url, name=h.name, mpn=h.mpn), strict_gtin=False), h)
+              for h in hits]
+    scored.sort(key=lambda x: (x[0], x[1].offer_count or 0), reverse=True)
+    score, hit = scored[0]
+    return (hit, score) if score >= SURE else (None, score)
+
+
+async def _portal_stream(portal: str, ident: Identity, use_firecrawl: bool) -> AsyncIterator[dict]:
+    label = PORTALS[portal]["label"]
+    query = ident.gtin if (ident.gtin and not ident.name) else ident.best_query
+    try:
+        hits = await portal_search(portal, query, use_firecrawl)
+        if not hits and ident.gtin and query != ident.gtin:
+            hits = await portal_search(portal, ident.gtin, use_firecrawl)
+    except Exception as exc:  # noqa: BLE001
+        yield {"type": "progress", "stage": "portal", "message": f"{label} nicht erreichbar ({exc})"[:160]}
+        return
+    hit, score = best_portal_hit(ident, hits)
+    if hit is None:
+        yield {"type": "progress", "stage": "portal", "message": f"{label}: kein passendes Produkt gefunden"}
+        return
+    try:
+        pp = await portal_product(portal, hit.url, use_firecrawl)
+    except Exception as exc:  # noqa: BLE001
+        yield {"type": "progress", "stage": "portal", "message": f"{label}: Produktseite nicht lesbar ({exc})"[:160]}
+        return
+    # Identität mit Portaldaten anreichern (Name bei reiner EAN-Suche, Bild, MPN)
+    changed = False
+    for attr in ("name", "brand", "image", "mpn"):
+        if not getattr(ident, attr) and getattr(pp, attr):
+            setattr(ident, attr, getattr(pp, attr))
+            changed = True
+    if changed:
+        yield {"type": "identity", "identity": ident.to_dict()}
+    yield {"type": "progress", "stage": "portal",
+           "message": f"{label}: {len(pp.offers)} Händler für „{pp.name or hit.name}“"}
+    for p in pp.offers:
+        p.match = round(score, 3)
+        yield {"type": "offer", "offer": offer_payload(p, uncertain=False, aggregator=False, via=label,
+                                                       portal_url=hit.url)}
+
+
+async def _web_stream(ident: Identity, limit: int, excluded: set[str], use_firecrawl: bool) -> AsyncIterator[dict]:
+    pending: list[Product] = []   # EAN-Suche ohne Namen: erst bewerten, wenn Name bekannt
 
     def judge(p: Product) -> dict | None:
         score = match_score(ident, p)
@@ -65,19 +117,8 @@ async def find_offers(ident: Identity, limit: int, excluded: set[str],
             return None
         return offer_payload(p, uncertain=score < SURE)
 
-    # Ursprungsseite selbst ist ebenfalls ein Angebot
-    if ident.source_url and ident.price is not None:
-        try:
-            src = await fetch_product(ident.source_url, use_firecrawl)
-            src.match = 1.0
-            o = offer_payload(src, uncertain=False, is_source=True)
-            offers.append(o)
-            yield {"type": "offer", "offer": o}
-        except Exception as exc:  # noqa: BLE001
-            log.debug("Ursprungsseite nicht erneut ladbar: %s", type(exc).__name__)
-
     queries = build_queries(ident)
-    yield {"type": "progress", "stage": "search", "message": f"Suche in {len(queries)} Abfragen …"}
+    yield {"type": "progress", "stage": "search", "message": f"Websuche mit {len(queries)} Abfragen …"}
     urls = await collect_urls(queries, limit, excluded, skip={ident.source_url})
     yield {"type": "progress", "stage": "scrape", "message": f"Prüfe {len(urls)} Shops …", "total": len(urls)}
 
@@ -98,13 +139,49 @@ async def find_offers(ident: Identity, limit: int, excluded: set[str],
                 continue
         o = judge(product)
         if o:
-            offers.append(o)
             yield {"type": "offer", "offer": o}
 
     for product in pending:
         o = judge(product)
         if o:
-            offers.append(o)
             yield {"type": "offer", "offer": o}
+
+
+async def find_offers(ident: Identity, limit: int, excluded: set[str], use_firecrawl: bool = True,
+                      portals: list[str] | None = None) -> AsyncIterator[dict]:
+    portals = [p for p in (portals or []) if p in PORTALS]
+    offers: list[dict] = []
+    seen: set[str] = set()
+
+    def add(o: dict) -> bool:
+        key = shop_key(o)
+        if key and key in seen:
+            return False  # gleicher Shop schon aus anderer Quelle vorhanden
+        seen.add(key)
+        offers.append(o)
+        return True
+
+    # Ursprungsseite selbst ist ebenfalls ein Angebot
+    if ident.source_url and ident.price is not None:
+        try:
+            src = await fetch_product(ident.source_url, use_firecrawl)
+            src.match = 1.0
+            o = offer_payload(src, uncertain=False, is_source=True)
+            if add(o):
+                yield {"type": "offer", "offer": o}
+        except Exception as exc:  # noqa: BLE001
+            log.debug("Ursprungsseite nicht erneut ladbar: %s", type(exc).__name__)
+
+    # Portal-Domains nicht zusätzlich als „Shop“ abrufen – sie werden gezielt ausgewertet
+    web_excluded = excluded | portal_domains(portals)
+    streams = [_portal_stream(p, ident, use_firecrawl) for p in portals]
+    streams.append(_web_stream(ident, limit, web_excluded, use_firecrawl))
+
+    async for event in merge_streams(*streams):
+        if event["type"] == "offer":
+            if add(event["offer"]):
+                yield event
+        else:
+            yield event
 
     yield {"type": "summary", "summary": price_summary(offers, ident.price)}
