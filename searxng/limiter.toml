@@ -1,0 +1,4 @@
+# Limiter ist deaktiviert (SearXNG ist nur intern erreichbar). Die Datei verhindert
+# lediglich die Warnung "missing config file: /etc/searxng/limiter.toml".
+[botdetection.ip_limit]
+link_token = false

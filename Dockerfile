@@ -50,4 +50,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"47821\")}/healthz', timeout=4)" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS} --loop uvloop --http httptools --no-server-header --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS} --timeout-graceful-shutdown 10"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS} --loop uvloop --http httptools --no-server-header --no-access-log --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS} --timeout-graceful-shutdown 10"]

@@ -28,6 +28,7 @@ services:
       - "47821:47821"   # Host:Container
     environment:
       TZ: ${TZ:-Europe/Berlin}
+      PORT: 47821            # muss zur rechten Zahl unter "ports" passen
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       FIRECRAWL_URL: "off"

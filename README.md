@@ -86,6 +86,15 @@ ZimaOS kann Compose-Dateien importieren, aber keine Images bauen. Das fertige Mu
 
 Daten liegen unter `/DATA/AppData/pricescout`.
 
+**Aktualisieren:** Die ZimaOS-Datei lädt das Image bei jedem Neustart der App neu
+(`pull_policy: always`). Läuft trotzdem eine alte Version, in ZimaOS bei der App *Aktualisieren*
+wählen oder die App entfernen und die Datei erneut importieren – die Daten unter
+`/DATA/AppData/pricescout` bleiben erhalten.
+
+**Weboberfläche nicht erreichbar?** Im Log von `pricescout` muss
+`Uvicorn running on http://0.0.0.0:47821` stehen. Steht dort ein anderer Port, passen
+`PORT` und die rechte Zahl unter `ports` nicht zusammen.
+
 ### Unraid
 
 - **Empfohlen:** Plugin *Docker Compose Manager* → neuer Stack → Inhalt von `docker-compose.yml`

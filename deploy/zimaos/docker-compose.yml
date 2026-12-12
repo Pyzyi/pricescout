@@ -55,12 +55,14 @@ services:
   pricescout:
     # Image aus der GitHub Container Registry deines Repos (siehe README -> ZimaOS)
     image: ghcr.io/pyzyi/pricescout:latest
+    pull_policy: always      # immer die aktuelle Version laden
     container_name: pricescout
     restart: unless-stopped
     ports:
       - "47821:47821"
     environment:
       TZ: Europe/Berlin
+      PORT: 47821            # muss zur rechten Zahl unter "ports" passen
       PUID: 1000
       PGID: 1000
       FIRECRAWL_URL: http://firecrawl-api:3002
@@ -165,7 +167,7 @@ services:
     image: docker.io/library/redis:7-alpine
     container_name: pricescout-redis
     restart: unless-stopped
-    command: redis-server --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+    command: redis-server --save "" --appendonly no --maxmemory 256mb --maxmemory-policy noeviction
     mem_limit: 300m
     networks: [backend]
     logging: *logging

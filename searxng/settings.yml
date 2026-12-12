@@ -1,7 +1,17 @@
 # SearXNG-Konfiguration für PriceScout
-# Wird beim ersten Start von PriceScout nach <APPDATA>/searxng/ kopiert
-# (secret_key wird dabei zufällig erzeugt).
-use_default_settings: true
+# template-version: 2
+# Wird von PriceScout nach <APPDATA>/searxng/ kopiert und bei neuen Versionen
+# aktualisiert (der zufällige secret_key bleibt dabei erhalten).
+use_default_settings:
+  engines:
+    # Nur allgemeine Websuchen laden. Andere Engines (Wikipedia, Wikidata, OSM, Tor …)
+    # brauchen zusätzliche Konfiguration und liefern für Preisvergleiche nichts.
+    keep_only:
+      - google
+      - bing
+      - duckduckgo
+      - brave
+      - startpage
 
 general:
   instance_name: "PriceScout Search"
@@ -31,22 +41,3 @@ outgoing:
 
 ui:
   query_in_title: false
-
-# Nur zuverlässige allgemeine Suchmaschinen aktivieren (schneller, weniger Fehler)
-engines:
-  - name: google
-    disabled: false
-  - name: bing
-    disabled: false
-  - name: duckduckgo
-    disabled: false
-  - name: brave
-    disabled: false
-  - name: startpage
-    disabled: false
-  - name: qwant
-    disabled: true
-  - name: wikipedia
-    disabled: true
-  - name: wikidata
-    disabled: true
