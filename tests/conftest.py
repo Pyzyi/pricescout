@@ -10,6 +10,7 @@ os.environ.update({
     "ALLOW_PRIVATE_URLS": "true",   # Tests laufen ohne DNS
     "RATE_LIMIT_PER_MINUTE": "1000",
     "OCR_ENABLED": "false",
+    "WATCH_ENABLED": "false",       # Hintergrund-Scheduler in Tests gezielt aufrufen
 })
 
 import pytest  # noqa: E402

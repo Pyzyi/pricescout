@@ -77,6 +77,15 @@ class Settings:
     ocr_enabled: bool = field(default_factory=lambda: _bool("OCR_ENABLED", True))
     ocr_languages: str = field(default_factory=lambda: os.getenv("OCR_LANGUAGES", "deu+eng"))
 
+    # Preisalarme (Intervalle in Minuten; Untergrenzen schützen NAS und Shops)
+    watch_enabled: bool = field(default_factory=lambda: _bool("WATCH_ENABLED", True))
+    watch_min_interval: int = field(default_factory=lambda: _int("WATCH_MIN_INTERVAL", 15, 5, 1440))
+    watch_min_interval_product: int = field(default_factory=lambda: _int("WATCH_MIN_INTERVAL_PRODUCT", 60, 15, 1440))
+    watch_concurrency: int = field(default_factory=lambda: _int("WATCH_CONCURRENCY", 2, 1, 8))
+    watch_max: int = field(default_factory=lambda: _int("WATCH_MAX", 100, 1, 1000))
+    watch_history_days: int = field(default_factory=lambda: _int("WATCH_HISTORY_DAYS", 180, 7, 3650))
+    timezone: str = field(default_factory=lambda: os.getenv("TZ", "Europe/Berlin") or "Europe/Berlin")
+
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").upper())
 
     @property

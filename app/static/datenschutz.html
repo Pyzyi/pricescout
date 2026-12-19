@@ -41,6 +41,9 @@
       <tr><td>Hochgeladene Bilder</td><td>Barcode- und Texterkennung</td><td>Ausschließlich im Arbeitsspeicher, nie auf Datenträger. EXIF-/GPS-Daten werden nicht ausgewertet.</td></tr>
       <tr><td>Abgerufene Shopseiten</td><td>Preisermittlung, Beschleunigung (Cache)</td><td>Lokal, enthält keine personenbezogenen Daten; Ablauf nach Cache-Zeit (Standard 6 h)</td></tr>
       <tr><td>Einstellungen, ggf. API-Key</td><td>Betrieb</td><td>Lokal, API-Key verschlüsselt (Fernet/AES)</td></tr>
+      <tr><td>Preisalarme</td><td>Beobachtung von Preis und Verfügbarkeit</td><td>Lokal bis zur Löschung des Alarms; Preisverlauf höchstens 180 Tage (einstellbar)</td></tr>
+      <tr><td>Zugangsdaten der Benachrichtigungskanäle, Telegram-Chat-ID</td><td>Zustellung von Preisalarmen</td><td>Lokal, verschlüsselt, bis zum Entfernen</td></tr>
+      <tr><td>Versandprotokoll</td><td>Nachvollziehbarkeit der Zustellung</td><td>Lokal, 30 Tage</td></tr>
       <tr><td>IP-Adresse</td><td>Rate-Limit (Missbrauchsschutz)</td><td>Nur flüchtig im Arbeitsspeicher als Hash, max. 60 Sekunden</td></tr>
     </table>
 
@@ -52,6 +55,11 @@
         Es werden keine Nutzerdaten übertragen.</li>
       <li><strong>Preisportale Geizhals und idealo (abschaltbar):</strong> Suchbegriff bzw. EAN und Produktseite werden
         vom Server abgerufen, um die Händlerliste zu lesen. Es werden keine Nutzerdaten übertragen.</li>
+      <li><strong>Benachrichtigungen (optional, je Kanal einzeln aktiviert):</strong> Bei einem Preisalarm werden
+        Produktname, Preis, Shop und Link an den gewählten Dienst übermittelt: Telegram (Telegram FZ-LLC, VAE),
+        Discord (Discord Inc., USA), ntfy (Betreiber des eingestellten Servers, Standard ntfy.sh) bzw. Gotify
+        (eigener Server). Es werden keine Daten über Nutzer oder deren Geräte übertragen. Ein selbst gehosteter
+        ntfy- oder Gotify-Server vermeidet jede Übermittlung an Dritte.</li>
       <li><strong>OpenRouter (optional, standardmäßig aus):</strong> Nur wenn in den Einstellungen aktiviert und ein
         API-Key hinterlegt ist, werden Produktbilder bzw. Produktnamen an OpenRouter Inc. (USA) übertragen. Dies stellt
         eine Übermittlung in ein Drittland dar. Aktiviere die Funktion nur, wenn eine Rechtsgrundlage besteht.</li>
@@ -59,7 +67,8 @@
 
     <h2>4. Deine Rechte</h2>
     <p>Unter <a href="/#/settings">Einstellungen</a> können jederzeit der Verlauf, der Cache oder
-      <strong>alle Daten</strong> mit einem Klick gelöscht werden (Art. 17 DSGVO). Über die Einstellungen ist zudem
+      <strong>alle Daten</strong> (inkl. Preisalarmen, Preisverläufen und Telegram-Verknüpfung) mit einem Klick
+      gelöscht werden (Art. 17 DSGVO). Über die Einstellungen ist zudem
       jederzeit einsehbar, welche Daten gespeichert sind (Art. 15 DSGVO).</p>
 
     <h2>5. Hinweis für Betreiber</h2>

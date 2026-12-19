@@ -34,6 +34,14 @@ flowchart LR
 | `app/services/offers.py` | Use-Case „Wo gibt’s das?“ |
 | `app/services/alternatives.py` | Use-Case „Alternativen“ |
 | `app/llm.py` | Optionaler OpenRouter-Fallback |
+| `app/alerts/rules.py` | Reine Auswertungslogik der Alarme (Zielpreis, lieferbar, Preissturz, Tiefstpreis, Hysterese) |
+| `app/alerts/observe.py` | Aktuellen Preis erheben (eine Seite bzw. komplette Angebotssuche), ohne Preis-Cache |
+| `app/alerts/store.py` | Datenzugriff: Alarme, Preisverlauf, Outbox, atomare Leases (Transaktionen) |
+| `app/alerts/scheduler.py` | Hintergrund-Dienste: Prüf-Scheduler, Outbox-Versand, Start/Stopp im Lifespan |
+| `app/alerts/outbox.py` | Zustellung mit Wiederholung, Backoff, `retry_after`, Ruhezeiten |
+| `app/alerts/channels.py` | Kanäle Telegram, ntfy, Gotify, Discord; Validierung, Escaping, fehlerfeste Texte |
+| `app/alerts/telegram.py` | Bot: Verknüpfung per Einmal-Code, Befehle, Long-Polling |
+| `app/alerts/api.py` | REST-API `/api/watches`, `/api/notify` |
 | `app/static/` | UI (HTML/CSS/JS, lokale Schriften) |
 
 ## Ablauf „Wo gibt’s das?“
@@ -60,6 +68,18 @@ flowchart LR
 5. Sortierung nach Relevanz (Kategorie-Ähnlichkeit) oder Preis.
 6. Optional: KI-Vorschläge (OpenRouter) als zusätzliche Kandidaten, die dann **regelbasiert**
    mit echten Shoppreisen verifiziert werden.
+
+## Ablauf Preisalarm
+
+```
+Scheduler (alle 20 s, ein Prozess per Lease)
+  └─ fällige Alarme atomar reservieren (Lease-Token je Reservierung, max. WATCH_CONCURRENCY)
+       └─ observe(): Shop-Seite bzw. find_offers() ohne Preis-Cache
+            └─ rules.evaluate(): neuer Zustand + Ereignisse (Hysterese, Bestätigung)
+                 └─ EINE Transaktion: Zustand, Verlaufspunkt, Outbox-Einträge je Kanal
+Outbox (alle 15 s bzw. sofort): Eintrag atomar reservieren → senden → gesendet / Wiederholung / fehlgeschlagen
+Telegram: Long-Polling nur bei offenem Verknüpfungscode oder aktivierten Befehlen
+```
 
 ## Ereignisse (SSE)
 

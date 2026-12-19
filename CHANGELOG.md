@@ -3,6 +3,35 @@
 Alle nennenswerten Änderungen an PriceScout. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 Docker-Images: `ghcr.io/pyzyi/pricescout:<version>` bzw. `:latest`.
 
+## 1.3.0
+
+### Neu: Preisalarme & Benachrichtigungen
+- **Preisalarme** für eine einzelne Shop-Seite oder als „bester Preis aller Shops“ (Shops + Geizhals/idealo).
+  Anlegen direkt aus den Suchergebnissen (Glocke) oder manuell per Link; neue Seite **Alarme** mit
+  aktuellem Preis, Preisverlauf (Sparkline), Tiefstpreis, Status und „Jetzt prüfen“.
+- **Bedingungen:** Zielpreis (inkl. Versand, sofern bekannt), **wieder lieferbar**, Preissturz um X %,
+  jeder neue Tiefstpreis; optional Meldung, wenn ein Alarm dauerhaft nicht geprüft werden kann.
+- **Kanäle:** **Telegram** (eigener Bot, Verknüpfung per Einmal-Link, Befehle `/liste`, `/status`),
+  **ntfy** (auch selbst gehostet), **Gotify**, **Discord**-Webhook – je mit Testknopf.
+- **Einstellbare Intervalle** je Alarm (15 min bis 24 h) mit serverseitiger Untergrenze
+  (`WATCH_MIN_INTERVAL`, `WATCH_MIN_INTERVAL_PRODUCT`), Standardintervall, Ruhezeiten.
+
+### Zuverlässigkeit
+- Benachrichtigungen liegen in einer persistenten **Outbox**: Wiederholung mit Backoff (bis ca. 2 Tage),
+  Beachtung von `retry_after` (Telegram/Discord), Zustellung nach Ruhezeit statt Verwerfen, Protokoll.
+- Prüfungen umgehen den Preis-Cache, laufen mit begrenzter Parallelität (`WATCH_CONCURRENCY`), ±10 %
+  Jitter und gestaffelter Wiederholung bei Fehlern (5 → 15 → 60 min → Intervall).
+- Atomare Leases (sicher auch mit mehreren Workern); Ergebnis, Verlauf und Nachricht werden in einer
+  Transaktion gespeichert. Hysterese gegen Benachrichtigungs-Spam bei schwankenden Preisen und Lagerständen;
+  unplausible Preisstürze (> 80 %) werden erst nach einer Bestätigungsprüfung gemeldet.
+
+### Sicherheit & Datenschutz
+- Bot-Token, Topics, Tokens, Webhook und Telegram-Chat-ID werden verschlüsselt gespeichert und nie an den
+  Browser oder in Logs gegeben; Telegram-Verknüpfungscode nur als Hash, 10 min gültig, einmalig.
+- Strikte Prüfung der Discord-Webhook-URL, Escaping aller Shop-Daten in Nachrichten, keine @-Erwähnungen.
+- „Alle Daten löschen“ entfernt auch Alarme, Preisverläufe, Versandprotokoll und Telegram-Verknüpfung.
+- Preisverläufe werden nach `WATCH_HISTORY_DAYS` (Standard 180), das Versandprotokoll nach 30 Tagen gelöscht.
+
 ## 1.2.0
 
 ### Verbessert

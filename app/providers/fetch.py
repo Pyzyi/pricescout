@@ -173,7 +173,7 @@ async def fetch_product(url: str, use_browser: bool = True) -> Product:
     url = await assert_public_url(url)
     render_ok = use_browser and renderer_available()
     key = db.cache_key("product", url, "render" if render_ok else "direct")
-    cached = await db.cache_get(key)
+    cached = await db.cache_get(key, volatile=True)
     if cached:
         return Product(**cached)
 

@@ -12,7 +12,7 @@
   <Repository>ghcr.io/pyzyi/pricescout:latest</Repository>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
-  <Overview>Selbst gehostete Preis- und Alternativensuche. Link, Produktname, EAN oder Foto eingeben - PriceScout findet die günstigsten Shops oder Alternativen. Lokal mit SearXNG und Headless-Browser, ohne KI-Pflicht.</Overview>
+  <Overview>Selbst gehostete Preis- und Alternativensuche. Link, Produktname, EAN oder Foto eingeben - PriceScout findet die günstigsten Shops oder Alternativen. Mit Preisalarmen per Telegram, ntfy, Gotify oder Discord. Lokal mit SearXNG und Headless-Browser, ohne KI-Pflicht.</Overview>
   <Category>Tools: Productivity:</Category>
   <Icon>https://raw.githubusercontent.com/Pyzyi/pricescout/main/app/static/icon-512.png</Icon>
   <WebUI>http://[IP]:[PORT:47821]/</WebUI>
@@ -25,5 +25,8 @@
   <Config Name="Browser-Dienst URL" Target="BROWSER_URL" Default="off" Type="Variable" Display="always" Required="false" Description="playwright-service für JavaScript-Shops, z.B. http://[IP]:3000 oder 'off'">off</Config>
   <Config Name="Firecrawl URL" Target="FIRECRAWL_URL" Default="off" Type="Variable" Display="advanced" Required="false" Description="Optional: vollständiges Firecrawl, z.B. http://[IP]:3002 oder 'off'">off</Config>
   <Config Name="Passwort (optional)" Target="APP_PASSWORD" Default="" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Zeitzone" Target="TZ" Default="Europe/Berlin" Type="Variable" Display="advanced" Required="false" Description="Für Ruhezeiten der Benachrichtigungen">Europe/Berlin</Config>
+  <Config Name="Preisalarme: kleinstes Intervall (min)" Target="WATCH_MIN_INTERVAL" Default="15" Type="Variable" Display="advanced" Required="false" Description="Untergrenze für einzelne Shop-Seiten">15</Config>
+  <Config Name="Preisalarme: kleinstes Intervall alle Shops (min)" Target="WATCH_MIN_INTERVAL_PRODUCT" Default="60" Type="Variable" Display="advanced" Required="false">60</Config>
   <Config Name="Max. parallele Abrufe" Target="MAX_CONCURRENCY" Default="6" Type="Variable" Display="advanced" Required="false">6</Config>
 </Container>

@@ -8,3 +8,4 @@ zxing-cpp==3.0.0
 pytesseract==0.3.13
 cryptography==51.0.1
 python-multipart==0.0.34
+tzdata==2026.6

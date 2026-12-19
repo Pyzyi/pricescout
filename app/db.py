@@ -8,19 +8,27 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
+import contextvars
 import hashlib
 import os
 import secrets
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import orjson
 from cryptography.fernet import Fernet, InvalidToken
 
 from .config import settings
+
+T = TypeVar("T")
+
+# Gesetzt während einer Alarm-Prüfung: Preis-Caches überspringen (Ergebnis wird trotzdem gecacht)
+fresh_fetch: contextvars.ContextVar[bool] = contextvars.ContextVar("fresh_fetch", default=False)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -34,6 +42,44 @@ CREATE TABLE IF NOT EXISTS history (
     summary TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS history_ts ON history(ts);
+
+CREATE TABLE IF NOT EXISTS watches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,                 -- url | product
+    url TEXT NOT NULL DEFAULT '',
+    identity TEXT NOT NULL DEFAULT '{}',
+    rules TEXT NOT NULL DEFAULT '{}',   -- Zielpreis, Benachrichtigungsarten
+    interval_min INTEGER NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    next_check INTEGER NOT NULL,
+    lease_owner TEXT NOT NULL DEFAULT '',
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT '{}'    -- letzter Preis, Verfügbarkeit, Hysterese, Fehler
+);
+CREATE INDEX IF NOT EXISTS watches_due ON watches(enabled, next_check);
+CREATE TABLE IF NOT EXISTS watch_history (
+    watch_id INTEGER NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
+    ts INTEGER NOT NULL,
+    price REAL,
+    avail TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS watch_history_wt ON watch_history(watch_id, ts);
+CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created INTEGER NOT NULL,
+    watch_id INTEGER REFERENCES watches(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',   -- pending | sent | failed
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt INTEGER NOT NULL,
+    sent_ts INTEGER,
+    last_error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS outbox_due ON outbox(status, next_attempt);
+CREATE TABLE IF NOT EXISTS leases (name TEXT PRIMARY KEY, owner TEXT NOT NULL, until INTEGER NOT NULL);
 """
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -46,9 +92,28 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "exclude_domains": "",
     "portal_geizhals": True,      # Preisportale direkt auswerten
     "portal_idealo": True,
+    # Benachrichtigungen (Zugangsdaten liegen verschlüsselt unter SECRET_KEYS)
+    "notify_telegram": False,
+    "notify_ntfy": False,
+    "notify_gotify": False,
+    "notify_discord": False,
+    "ntfy_url": "https://ntfy.sh",
+    "gotify_url": "",
+    "telegram_bot_username": "",  # wird beim Speichern des Tokens über getMe ermittelt
+    "telegram_commands": True,
+    "notify_errors": True,
+    "quiet_enabled": False,
+    "quiet_start": "22:00",
+    "quiet_end": "07:00",
+    "watch_default_interval": 60,
 }
 
-SECRET_KEYS = {"openrouter_api_key"}
+SECRET_KEYS = {
+    "openrouter_api_key",
+    # Benachrichtigungen: Zugangsdaten und Empfänger-Kennungen nur verschlüsselt speichern
+    "telegram_bot_token", "telegram_chat_id", "telegram_link", "ntfy_topic", "ntfy_token",
+    "gotify_token", "discord_webhook",
+}
 # Umbenannte Einstellungen: alte Werte bestehender Installationen weiter übernehmen
 LEGACY_KEYS = {"use_firecrawl": "use_browser"}
 
@@ -68,6 +133,7 @@ class Database:
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA temp_store=MEMORY")
         conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA foreign_keys=ON")
         conn.executescript(_SCHEMA)
         self._conn = conn
         self._fernet = Fernet(self._derive_key())
@@ -77,9 +143,10 @@ class Database:
             pass
 
     def close(self) -> None:
-        if self._conn:
-            self._conn.close()
-            self._conn = None
+        with self._lock:   # nie unter einer laufenden Transaktion schließen
+            if self._conn:
+                self._conn.close()
+                self._conn = None
 
     def _derive_key(self) -> bytes:
         secret = settings.app_secret
@@ -103,6 +170,25 @@ class Database:
     async def run(self, sql: str, params: tuple = ()) -> list[tuple]:
         return await asyncio.to_thread(self._exec, sql, params)
 
+    def _tx(self, fn: Callable[[sqlite3.Connection], T]) -> T:
+        assert self._conn is not None, "Datenbank nicht geöffnet"
+        with self._lock:
+            conn = self._conn
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                result = fn(conn)
+            except BaseException:
+                if conn.in_transaction:
+                    with contextlib.suppress(sqlite3.Error):   # Originalfehler nicht verdecken
+                        conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
+            return result
+
+    async def transaction(self, fn: Callable[[sqlite3.Connection], T]) -> T:
+        """Führt `fn(conn)` atomar aus (BEGIN IMMEDIATE … COMMIT). `fn` darf kein I/O außer SQL machen."""
+        return await asyncio.to_thread(self._tx, fn)
+
     # --------------------------------------------------------------- settings
     def get_settings_sync(self) -> dict[str, Any]:
         out = dict(DEFAULT_SETTINGS)
@@ -117,7 +203,7 @@ class Database:
                 continue
             if key in LEGACY_KEYS:
                 legacy[LEGACY_KEYS[key]] = parsed
-            else:
+            elif key in DEFAULT_SETTINGS:   # interne Schlüssel nie an die Oberfläche geben
                 stored[key] = parsed
         out.update(legacy)
         out.update(stored)   # neue Schlüssel haben Vorrang vor umbenannten
@@ -126,6 +212,25 @@ class Database:
 
     async def get_settings(self) -> dict[str, Any]:
         return await asyncio.to_thread(self.get_settings_sync)
+
+    def get_internal_sync(self, key: str, default: Any = None) -> Any:
+        rows = self._exec("SELECT value FROM settings WHERE key=?", ("_" + key,))
+        if not rows:
+            return default
+        try:
+            return orjson.loads(rows[0][0])
+        except orjson.JSONDecodeError:
+            return default
+
+    async def get_internal(self, key: str, default: Any = None) -> Any:
+        return await asyncio.to_thread(self.get_internal_sync, key, default)
+
+    async def set_internal(self, key: str, value: Any) -> None:
+        """Interner Zustand (z. B. Telegram-Offset); nie über die API sichtbar."""
+        await self.run(
+            "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            ("_" + key, orjson.dumps(value).decode()),
+        )
 
     async def update_settings(self, values: dict[str, Any]) -> None:
         for key, value in values.items():
@@ -167,7 +272,10 @@ class Database:
     def cache_key(*parts: str) -> str:
         return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
-    async def cache_get(self, key: str) -> Any | None:
+    async def cache_get(self, key: str, volatile: bool = False) -> Any | None:
+        """`volatile`: Preise/Verfügbarkeit – bei Alarm-Prüfungen (fresh_fetch) immer neu laden."""
+        if volatile and fresh_fetch.get():
+            return None
         rows = await self.run("SELECT value, expires FROM cache WHERE key=?", (key,))
         if not rows:
             return None
@@ -221,11 +329,17 @@ class Database:
         days = int(s.get("history_retention_days") or 30)
         await self.run("DELETE FROM history WHERE ts < ?", (now - days * 86400,))
 
+        await self.run("DELETE FROM watch_history WHERE ts < ?", (now - settings.watch_history_days * 86400,))
+        # Versandprotokoll 30 Tage aufbewahren; Unzustellbares ebenso
+        await self.run("DELETE FROM outbox WHERE status != 'pending' AND created < ?", (now - 30 * 86400,))
+        await self.run("DELETE FROM leases WHERE until < ?", (now - 86400,))
+
     async def wipe_all(self) -> None:
         """Löscht alle gespeicherten Daten (Recht auf Löschung, Art. 17 DSGVO)."""
-        await self.run("DELETE FROM cache")
-        await self.run("DELETE FROM history")
-        await self.run("DELETE FROM settings")
+        def _wipe(conn: sqlite3.Connection) -> None:
+            for table in ("outbox", "watch_history", "watches", "leases", "cache", "history", "settings"):
+                conn.execute(f"DELETE FROM {table}")  # noqa: S608 – feste Tabellennamen
+        await self.transaction(_wipe)
         await self.run("VACUUM")
 
 

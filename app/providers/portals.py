@@ -340,7 +340,7 @@ async def portal_search(portal: str, query: str, use_browser: bool = True) -> li
 async def portal_product(portal: str, url: str, use_browser: bool = True) -> PortalProduct:
     cfg = PORTALS[portal]
     key = db.cache_key("portal-product", portal, url)
-    cached = await db.cache_get(key)
+    cached = await db.cache_get(key, volatile=True)
     if cached is not None:
         offers = [Product(**o) for o in cached.pop("offers")]
         return PortalProduct(offers=offers, **cached)

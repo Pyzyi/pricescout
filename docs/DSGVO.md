@@ -36,6 +36,9 @@
 | KI-Fallback (optional) | Bild bzw. Produktname | OpenRouter Inc., USA | gemäß OpenRouter; Anfrage mit `data_collection: deny` |
 | Verlauf (optional) | Suchbegriff, Preisstatistik | lokal | bis Löschfrist |
 | Rate-Limit | Hash der Client-IP | lokal im RAM | ≤ 60 s, nie persistent |
+| Preisalarme (optional) | Produktname bzw. Shop-Link, Bedingungen, Preisverlauf | lokal | bis zur Löschung des Alarms; Verlauf ≤ `WATCH_HISTORY_DAYS` (180 Tage) |
+| Benachrichtigungen (optional, Opt-in je Kanal) | Titel, Produktname, Preis, Shop-Link | Telegram (Telegram FZ-LLC, VAE), Discord (Discord Inc., USA), ntfy.sh (Betreiber des gewählten Servers; selbst gehostet = lokal), Gotify (selbst gehostet) | gemäß Anbieter; lokales Versandprotokoll 30 Tage |
+| Telegram-Verknüpfung | Chat-ID | lokal, verschlüsselt | bis „Verknüpfung lösen“ bzw. „Alle Daten löschen“ |
 
 ## 4. Drittlandübermittlung (Art. 44 ff. DSGVO)
 
@@ -43,6 +46,11 @@ Nur beim optional aktivierten KI-Fallback werden Daten an OpenRouter (USA) über
 sollten vor Aktivierung prüfen, ob eine Rechtsgrundlage besteht (z. B. EU-US Data Privacy Framework,
 Standardvertragsklauseln) und ob überhaupt personenbezogene Daten betroffen sind. In der UI wird
 vor der Übertragung gewarnt. Ohne Aktivierung findet **keine** Drittlandübermittlung durch PriceScout statt.
+
+Benachrichtigungen sind standardmäßig aus und werden je Kanal aktiv eingeschaltet. Nachrichten
+enthalten nur Produktname, Preis, Shop und Link – keine Daten über Nutzer oder deren Geräte. Wer
+Drittlandübermittlungen vermeiden will, nutzt einen **selbst gehosteten ntfy- oder Gotify-Server**;
+dann verlässt keine Benachrichtigung das eigene Netz.
 
 ## 5. Betroffenenrechte
 

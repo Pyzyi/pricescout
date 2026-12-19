@@ -11,6 +11,10 @@ Du gibst einen **Link**, einen **Produktnamen**, eine **EAN** oder ein **Foto** 
 
 Ergebnisse erscheinen **live** (Streaming), sobald ein Shop geprüft ist.
 
+**Preisalarme:** Produkte oder einzelne Shop-Seiten beobachten und per **Telegram**, **ntfy**,
+**Gotify** oder **Discord** benachrichtigt werden, sobald ein Zielpreis erreicht ist, der Artikel
+**wieder lieferbar** ist, der Preis um X % fällt oder einen neuen Tiefstpreis erreicht.
+
 ![Startseite](docs/screenshots/home.png)
 
 | Angebote | Alternativen |
@@ -133,6 +137,33 @@ Funktioniert mit jeder Docker-Compose-Umgebung: `docker-compose.yml` als Stack i
 
 ---
 
+## Preisalarme & Benachrichtigungen
+
+1. **Kanal einrichten** (Einstellungen → Benachrichtigungen), einer oder mehrere:
+   - **Telegram:** Bei `@BotFather` mit `/newbot` einen Bot anlegen, Token einfügen, *Chat verknüpfen*
+     klicken und im geöffneten Telegram auf **Starten** tippen. Fertig – der Bot antwortet nur deinem
+     Chat (`/liste`, `/status`, `/hilfe`).
+   - **ntfy:** Server (Standard `https://ntfy.sh` oder eigener) und ein langes, zufälliges Topic
+     eintragen, in der ntfy-App abonnieren.
+   - **Gotify:** Server-URL und App-Token.
+   - **Discord:** Webhook-URL des Kanals (Kanaleinstellungen → Integrationen → Webhooks).
+   - Mit **Test senden** prüfen.
+2. **Alarm anlegen:** In den Suchergebnissen auf *Preisalarm anlegen* (bester Preis aller Shops)
+   oder die Glocke bei einem Angebot (nur dieser Shop) klicken – oder unter **Alarme** einen Link eintragen.
+3. **Bedingungen & Intervall wählen:** Zielpreis, wieder lieferbar, Preissturz in %, neuer Tiefstpreis;
+   Prüfintervall 15 min bis 24 h.
+
+| Typ | prüft | Mindestintervall |
+|---|---|---|
+| Shop-Seite | genau eine Seite (schnell, schonend) | `WATCH_MIN_INTERVAL` (15 min) |
+| Alle Shops | komplette Suche inkl. Geizhals/idealo, günstigster lieferbarer Preis | `WATCH_MIN_INTERVAL_PRODUCT` (60 min) |
+
+**Zuverlässigkeit:** Nachrichten werden zuerst gespeichert und dann zugestellt; schlägt der Versand
+fehl (Internet weg, Dienst down, Rate-Limit), wird automatisch bis zu ca. 2 Tage lang wiederholt.
+In der Ruhezeit gesammelte Nachrichten kommen danach. Fällt eine Prüfung aus, wird nach 5, 15 und
+60 Minuten erneut versucht. Ein kurzzeitiges „ausverkauft“ oder ein Preis, der um den Zielpreis
+pendelt, löst keine Nachrichtenflut aus.
+
 ## Konfiguration
 
 Alle Optionen sind in [`.env.example`](.env.example) dokumentiert. Die wichtigsten:
@@ -152,9 +183,16 @@ Alle Optionen sind in [`.env.example`](.env.example) dokumentiert. Die wichtigst
 | `BROWSER_PAGES` | `3` | gleichzeitig gerenderte Seiten (mehr = schneller, aber mehr RAM) |
 | `FIRECRAWL_URL` | `off` | optional vollständiges Firecrawl (nur `docker-compose.firecrawl.yml`) |
 | `SEARCH_PROVIDER` | `searxng` | `firecrawl` nutzt Firecrawl `/search` (nur mit Firecrawl-Variante) |
+| `TZ` | `Europe/Berlin` | Zeitzone (Ruhezeiten der Benachrichtigungen) |
+| `WATCH_ENABLED` | `true` | Preisalarme (Hintergrundprüfung) ein/aus |
+| `WATCH_MIN_INTERVAL` | `15` | kleinstes Prüfintervall für Shop-Seiten (Minuten) |
+| `WATCH_MIN_INTERVAL_PRODUCT` | `60` | kleinstes Intervall für „alle Shops“ (Minuten) |
+| `WATCH_CONCURRENCY` | `2` | gleichzeitige Alarm-Prüfungen |
+| `WATCH_MAX` | `100` | maximale Anzahl Alarme |
+| `WATCH_HISTORY_DAYS` | `180` | Aufbewahrung des Preisverlaufs |
 
 In der **Weboberfläche → Einstellungen** lassen sich außerdem Shop-Ausschlüsse, Verlauf,
-Browser-Dienst, Preisportale und der optionale OpenRouter-Key verwalten.
+Browser-Dienst, Preisportale, Benachrichtigungskanäle und der optionale OpenRouter-Key verwalten.
 
 > **Hinweis zum Netzwerk:** PriceScout ist für den Betrieb im Heimnetz gedacht. Für den Zugriff
 > von außen bitte einen Reverse-Proxy mit HTTPS (z. B. Nginx Proxy Manager, Traefik, Caddy)

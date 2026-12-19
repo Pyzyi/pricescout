@@ -30,6 +30,7 @@
       </a>
       <nav class="nav-links" aria-label="Hauptnavigation">
         <a href="#/" data-route="/">Suche</a>
+        <a href="#/alerts" data-route="/alerts">Alarme</a>
         <a href="#/history" data-route="/history">Verlauf</a>
         <a href="#/settings" data-route="/settings">Einstellungen</a>
         <a href="/datenschutz.html">Datenschutz</a>
@@ -144,6 +145,24 @@
       </section>
     </section>
 
+    <!-- ============================== ALARME ============================== -->
+    <section data-view="/alerts" class="view" hidden>
+      <div class="page-head">
+        <h1>Preisalarme</h1>
+        <button class="btn-primary" id="watch-new" type="button">+ Alarm anlegen</button>
+      </div>
+      <p class="muted" id="alerts-note">Benachrichtigung bei Zielpreis, Preissturz, neuem Tiefstpreis oder wenn ein Artikel wieder lieferbar ist.</p>
+      <p class="alert warn-box" id="alerts-nochannel" hidden>Noch kein Benachrichtigungskanal aktiv –
+        <a href="#/settings">Telegram, ntfy, Gotify oder Discord einrichten</a>.</p>
+      <ul id="watch-list" class="watch-list"></ul>
+      <p class="empty mono" id="watch-empty" hidden>Noch keine Alarme. Lege einen an oder nutze in den Suchergebnissen die Glocke.</p>
+
+      <section class="card sysinfo" id="notify-log-box">
+        <h2 class="mono">Zuletzt versendet</h2>
+        <ul id="notify-log" class="log-list mono"></ul>
+      </section>
+    </section>
+
     <!-- ============================= VERLAUF ============================== -->
     <section data-view="/history" class="view" hidden>
       <div class="page-head">
@@ -192,6 +211,109 @@
           </div>
         </fieldset>
 
+        <fieldset class="card" id="notify-settings">
+          <legend class="mono">Benachrichtigungen</legend>
+          <p class="muted small">Preisalarme werden über einen oder mehrere Kanäle zugestellt. Zugangsdaten werden
+            verschlüsselt gespeichert und nie an den Browser zurückgegeben. Nachrichten enthalten nur Produktname, Preis und Shop-Link.</p>
+
+          <div class="channel">
+            <div class="channel-head">
+              <label class="switch"><input type="checkbox" name="notify_telegram"><span class="track"></span><strong>Telegram</strong></label>
+              <button type="button" class="btn-ghost" data-test="telegram">Test senden</button>
+            </div>
+            <label class="field">
+              <span>Bot-Token <span class="mono muted" data-secret-state="telegram_bot_token"></span></span>
+              <span class="inline" data-secret="telegram_bot_token">
+                <input type="password" autocomplete="off" placeholder="123456789:AA…">
+                <button type="button" class="btn-ghost" data-act="save">Speichern</button>
+                <button type="button" class="btn-ghost danger" data-act="delete">Entfernen</button>
+              </span>
+              <small>Bei <span class="mono">@BotFather</span> mit <span class="mono">/newbot</span> erstellen und den Token hier einfügen.</small>
+            </label>
+            <div class="btn-row">
+              <span class="mono small" id="tg-state">–</span>
+              <button type="button" class="btn-ghost" id="tg-link">Chat verknüpfen</button>
+              <button type="button" class="btn-ghost danger" id="tg-unlink" hidden>Verknüpfung lösen</button>
+            </div>
+            <p class="small" id="tg-link-box" hidden>Öffne <a id="tg-link-url" target="_blank" rel="noopener noreferrer">diesen Link</a>
+              in Telegram und tippe auf <strong>Starten</strong>. Der Link ist 10 Minuten gültig. <span class="mono muted" id="tg-wait"></span></p>
+            <label class="switch small"><input type="checkbox" name="telegram_commands"><span class="track"></span>
+              Befehle im Chat erlauben (<span class="mono">/liste</span>, <span class="mono">/status</span>)</label>
+          </div>
+
+          <div class="channel">
+            <div class="channel-head">
+              <label class="switch"><input type="checkbox" name="notify_ntfy"><span class="track"></span><strong>ntfy</strong></label>
+              <button type="button" class="btn-ghost" data-test="ntfy">Test senden</button>
+            </div>
+            <label class="field"><span>Server</span>
+              <input type="url" name="ntfy_url" placeholder="https://ntfy.sh"></label>
+            <label class="field">
+              <span>Topic <span class="mono muted" data-secret-state="ntfy_topic"></span></span>
+              <span class="inline" data-secret="ntfy_topic">
+                <input type="password" autocomplete="off" placeholder="pricescout-zufaelliger-name">
+                <button type="button" class="btn-ghost" data-act="save">Speichern</button>
+                <button type="button" class="btn-ghost danger" data-act="delete">Entfernen</button>
+              </span>
+              <small>Auf öffentlichen Servern wirkt der Topic-Name wie ein Passwort – lang und zufällig wählen.</small>
+            </label>
+            <label class="field">
+              <span>Zugangstoken (optional) <span class="mono muted" data-secret-state="ntfy_token"></span></span>
+              <span class="inline" data-secret="ntfy_token">
+                <input type="password" autocomplete="off" placeholder="tk_…">
+                <button type="button" class="btn-ghost" data-act="save">Speichern</button>
+                <button type="button" class="btn-ghost danger" data-act="delete">Entfernen</button>
+              </span>
+            </label>
+          </div>
+
+          <div class="channel">
+            <div class="channel-head">
+              <label class="switch"><input type="checkbox" name="notify_gotify"><span class="track"></span><strong>Gotify</strong></label>
+              <button type="button" class="btn-ghost" data-test="gotify">Test senden</button>
+            </div>
+            <label class="field"><span>Server</span>
+              <input type="url" name="gotify_url" placeholder="http://gotify.local:8080"></label>
+            <label class="field">
+              <span>App-Token <span class="mono muted" data-secret-state="gotify_token"></span></span>
+              <span class="inline" data-secret="gotify_token">
+                <input type="password" autocomplete="off">
+                <button type="button" class="btn-ghost" data-act="save">Speichern</button>
+                <button type="button" class="btn-ghost danger" data-act="delete">Entfernen</button>
+              </span>
+            </label>
+          </div>
+
+          <div class="channel">
+            <div class="channel-head">
+              <label class="switch"><input type="checkbox" name="notify_discord"><span class="track"></span><strong>Discord</strong></label>
+              <button type="button" class="btn-ghost" data-test="discord">Test senden</button>
+            </div>
+            <label class="field">
+              <span>Webhook-URL <span class="mono muted" data-secret-state="discord_webhook"></span></span>
+              <span class="inline" data-secret="discord_webhook">
+                <input type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…">
+                <button type="button" class="btn-ghost" data-act="save">Speichern</button>
+                <button type="button" class="btn-ghost danger" data-act="delete">Entfernen</button>
+              </span>
+            </label>
+          </div>
+
+          <div class="channel">
+            <label class="switch"><input type="checkbox" name="quiet_enabled"><span class="track"></span>
+              Ruhezeit – Nachrichten werden gesammelt und danach zugestellt</label>
+            <div class="inline times">
+              <label class="field"><span>von</span><input type="time" name="quiet_start"></label>
+              <label class="field"><span>bis</span><input type="time" name="quiet_end"></label>
+            </div>
+            <label class="switch"><input type="checkbox" name="notify_errors"><span class="track"></span>
+              Melden, wenn ein Alarm dauerhaft nicht geprüft werden kann</label>
+            <label class="field"><span>Standard-Prüfintervall für neue Alarme</span>
+              <select name="watch_default_interval" class="mono"></select></label>
+          </div>
+          <span class="mono muted small" id="notify-msg" aria-live="polite"></span>
+        </fieldset>
+
         <fieldset class="card">
           <legend class="mono">Optional: KI-Fallback (OpenRouter)</legend>
           <p class="muted small">Nur nötig, wenn Fotos <em>ohne</em> Barcode/lesbaren Text erkannt werden sollen
@@ -232,6 +354,35 @@
     <a href="/datenschutz.html">Datenschutz</a>
   </footer>
 
+  <dialog id="watch-dialog" class="dialog card" aria-labelledby="wd-title">
+    <form id="watch-form" method="dialog" class="settings">
+      <h2 id="wd-title">Preisalarm</h2>
+      <label class="field"><span>Name</span><input type="text" name="name" maxlength="120" required></label>
+      <div class="chips" id="wd-kind" role="radiogroup" aria-label="Was beobachten?">
+        <label><input type="radio" name="kind" value="product" checked><span>Bester Preis aller Shops</span></label>
+        <label><input type="radio" name="kind" value="url"><span>Nur diese Shop-Seite</span></label>
+      </div>
+      <label class="field" id="wd-url-field"><span>Shop-Link</span>
+        <input type="url" name="url" maxlength="2048" placeholder="https://shop.de/produkt"></label>
+      <p class="small muted" id="wd-product-info"></p>
+      <div class="inline">
+        <label class="field"><span>Zielpreis (€, inkl. Versand)</span>
+          <input type="number" name="target_price" min="0.01" step="0.01" inputmode="decimal" placeholder="optional"></label>
+        <label class="field"><span>Preissturz ab (%)</span>
+          <input type="number" name="drop_pct" min="1" max="90" step="1" placeholder="optional"></label>
+      </div>
+      <label class="switch"><input type="checkbox" name="notify_stock" checked><span class="track"></span>Melden, wenn wieder lieferbar</label>
+      <label class="switch"><input type="checkbox" name="notify_low"><span class="track"></span>Jeden neuen Tiefstpreis melden</label>
+      <label class="field"><span>Prüfen alle</span><select name="interval_min" class="mono"></select>
+        <small id="wd-interval-hint"></small></label>
+      <p class="alert" id="wd-error" hidden></p>
+      <div class="btn-row end">
+        <button type="button" class="btn-ghost" id="wd-cancel">Abbrechen</button>
+        <button type="submit" class="btn-primary" id="wd-submit">Alarm speichern</button>
+      </div>
+    </form>
+  </dialog>
+
   <template id="tpl-offer">
     <li class="offer">
       <div class="shop">
@@ -246,11 +397,15 @@
         <strong class="mono"></strong>
         <small class="mono ship"></small>
       </div>
+      <button type="button" class="bell" title="Preisalarm für dieses Angebot" aria-label="Preisalarm für dieses Angebot">
+        <svg width="16" height="16" aria-hidden="true"><use href="#icon-bell"/></svg>
+      </button>
     </li>
   </template>
 
   <svg class="sprite" aria-hidden="true">
     <symbol id="icon-logo" viewBox="0 0 512 512"><defs><linearGradient id="lg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a4c"/><stop offset="1" stop-color="#ff4a0f"/></linearGradient><radialGradient id="lg-shine" cx="0.25" cy="0.12" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></radialGradient><clipPath id="lg-lens"><circle cx="222" cy="222" r="104"/></clipPath></defs><rect x="16" y="16" width="480" height="480" rx="112" fill="url(#lg-bg)"/><rect x="16" y="16" width="480" height="480" rx="112" fill="url(#lg-shine)"/><rect x="17.5" y="17.5" width="477" height="477" rx="110.5" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3"/><circle cx="222" cy="222" r="104" fill="#0b0b0b" fill-opacity=".9"/><g clip-path="url(#lg-lens)"><rect x="160" y="178" width="30" height="96" rx="6" fill="#ff7a42" fill-opacity=".55"/><rect x="207" y="204" width="30" height="70" rx="6" fill="#ff7a42" fill-opacity=".75"/><rect x="254" y="236" width="30" height="38" rx="6" fill="#ff5f1f"/><path d="M160 160 L284 214" stroke="#ffffff" stroke-opacity=".9" stroke-width="10" stroke-linecap="round"/><path d="M266 194 L288 216 L258 224" fill="none" stroke="#ffffff" stroke-opacity=".9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g><circle cx="222" cy="222" r="104" fill="none" stroke="#0b0b0b" stroke-width="30"/><path d="M302 302 L392 392" stroke="#0b0b0b" stroke-width="44" stroke-linecap="round"/></symbol>
+    <symbol id="icon-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
     <symbol id="icon-tag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></symbol>
     <symbol id="icon-shuffle" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
     <symbol id="icon-camera" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>

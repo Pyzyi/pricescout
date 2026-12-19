@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__
+from .alerts import scheduler as alerts
+from .alerts.api import router as alerts_router
 from .config import settings
 from .db import db
 from .identify import IdentifyError, identify, pytesseract, zxingcpp
@@ -55,8 +57,12 @@ async def lifespan(_: FastAPI):
              "an" if settings.firecrawl_enabled else "aus", settings.search_provider)
     if settings.search_provider == "firecrawl" and not settings.firecrawl_enabled:
         log.warning("SEARCH_PROVIDER=firecrawl, aber FIRECRAWL_URL ist nicht gesetzt – es wird SearXNG genutzt.")
+    alerts.start()
     yield
     task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    await alerts.stop()   # laufende Prüfungen beenden, bevor Client und DB geschlossen werden
     await close_client()
     db.close()
 
@@ -67,6 +73,9 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(SecurityMiddleware)
 # Upload-Limit + Formularfelder; greift vor dem Multipart-Parser
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_upload_mb * 1024 * 1024 + 64 * 1024)
+
+
+app.include_router(alerts_router)
 
 
 # ------------------------------------------------------------------ System
@@ -260,7 +269,8 @@ async def cache_clear():
 
 @app.delete("/api/data")
 async def wipe():
-    """Art. 17 DSGVO: alle gespeicherten Daten (Verlauf, Cache, Einstellungen, API-Key) löschen."""
+    """Art. 17 DSGVO: alle gespeicherten Daten (Verlauf, Cache, Einstellungen, Schlüssel, Preisalarme,
+    Preisverläufe, Benachrichtigungsprotokoll und Telegram-Verknüpfung) löschen."""
     await db.wipe_all()
     return {"ok": True}
 
